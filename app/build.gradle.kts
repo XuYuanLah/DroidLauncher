@@ -7,7 +7,12 @@ plugins {
 android {
     namespace = "com.xuyuanlah.droidlauncher"
     // Compile against the newest SDK so current AndroidX libraries resolve; runtime behavior follows targetSdk.
-    compileSdk = 37
+    // Compose 1.13 needs API 37.1 or later at compile time.
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "com.xuyuanlah.droidlauncher"

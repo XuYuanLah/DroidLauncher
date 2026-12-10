@@ -3,6 +3,8 @@ package com.xuyuanlah.droidlauncher.data
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
@@ -48,7 +50,10 @@ class AppRepository(private val context: Context) {
             }
         }
         trySend(Unit)
-        launcherApps.registerCallback(callback)
+        // This flow is collected on Dispatchers.IO (see apps()), whose threads have no Looper.
+        // Without a Handler, registerCallback builds one on the calling thread and crashes.
+        // The callback only clears the cache and signals the channel, so the main thread is fine.
+        launcherApps.registerCallback(callback, Handler(Looper.getMainLooper()))
         awaitClose { launcherApps.unregisterCallback(callback) }
     }.conflate()
 

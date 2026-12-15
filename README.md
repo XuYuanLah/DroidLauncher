@@ -20,7 +20,8 @@ First skeleton:
   On a sideloaded install Android may first ask you to "Allow restricted settings" in App info.
 - Up to 9 favorite apps, added and removed by long press.
 - A–Z rail on the right edge: touching it swaps the favorites for the full app list in place,
-  dragging jumps between letters with a haptic tick, and the star returns to favorites.
+  dragging jumps between letters with a haptic tick, and the star returns to favorites. The gear
+  under # opens settings when you lift your finger on it.
 - Long press on an app: add or remove favorite, app info, uninstall.
 - Long press on an app: favorite, move up or down (favorites), rename, hide, app info, uninstall.
 - Swipe up opens app search (accent-insensitive, Enter launches the top match); swipe down opens

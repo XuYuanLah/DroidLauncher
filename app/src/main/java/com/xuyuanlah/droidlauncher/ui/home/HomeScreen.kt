@@ -181,6 +181,7 @@ fun HomeScreen(
                         railSelection = symbol
                         onModeChange(if (symbol == FAVORITES_SYMBOL) ListMode.Favorites else ListMode.AllApps)
                     },
+                    onSettings = onOpenSettings,
                     showLetters = style.railAlwaysVisible || mode == ListMode.AllApps,
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )

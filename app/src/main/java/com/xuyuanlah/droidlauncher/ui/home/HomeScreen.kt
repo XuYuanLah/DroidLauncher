@@ -36,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -137,6 +139,8 @@ fun HomeScreen(
         ListMode.Search -> results
     }
     val canAddFavorite = settings.favorites.size < style.favoriteSlots
+    val entrance = rememberHomeEntrance()
+    val risePx = with(LocalDensity.current) { 18.dp.toPx() }
 
     BackHandler(enabled = mode != ListMode.Favorites) { onModeChange(ListMode.Favorites) }
     LaunchedEffect(mode) {
@@ -230,6 +234,12 @@ fun HomeScreen(
                 ) {
                     if (mode != ListMode.Search) {
                         InfoHeader(
+                            // Fades and rises into place each time the home screen comes back.
+                            modifier = Modifier.graphicsLayer {
+                                val p = staggered(entrance.value, 0)
+                                alpha = p
+                                translationY = (1f - p) * risePx
+                            },
                             settings = settings,
                             info = info,
                             onClockClick = {
@@ -239,6 +249,7 @@ fun HomeScreen(
                             onEventClick = onOpenEvent,
                             onNotificationClick = onOpenNotification,
                             onNotificationDismiss = onDismissNotification,
+                            musicControls = musicControls,
                         )
                         Spacer(Modifier.height(32.dp))
                     } else {
@@ -262,10 +273,24 @@ fun HomeScreen(
                         if (shown.isEmpty() && mode == ListMode.Search && query.isNotBlank()) {
                             Text("No apps match.", style = look.info.copy(color = look.dimText))
                         }
-                        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f)) {
+                        LazyColumn(
+                            state = listState,
+                            modifier = Modifier.fillMaxWidth().weight(1f).fadingEdges(listState),
+                        ) {
                             itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
                                 // Rows fade and slide into place when the list changes (favorites added, sort, search).
-                                val rowModifier = Modifier.animateItem()
+                                // On the home view, favorites also follow the header in, one after another.
+                                val rowModifier = Modifier.animateItem().then(
+                                    if (mode == ListMode.Favorites) {
+                                        Modifier.graphicsLayer {
+                                            val p = staggered(entrance.value, index + 1)
+                                            alpha = p
+                                            translationY = (1f - p) * risePx
+                                        }
+                                    } else {
+                                        Modifier
+                                    },
+                                )
                                 when (item) {
                                     is HomeItem.AppItem -> AppRow(
                                         modifier = rowModifier,
@@ -366,12 +391,13 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGo: ()
         },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { onGo() }),
+        shape = RoundedCornerShape(28.dp),
         colors = TextFieldDefaults.colors(
-            focusedContainerColor = Color.Transparent,
-            unfocusedContainerColor = Color.Transparent,
+            focusedContainerColor = look.text.copy(alpha = 0.08f),
+            unfocusedContainerColor = look.text.copy(alpha = 0.06f),
             cursorColor = look.accent,
-            focusedIndicatorColor = look.accent,
-            unfocusedIndicatorColor = look.dimText,
+            focusedIndicatorColor = Color.Transparent,
+            unfocusedIndicatorColor = Color.Transparent,
         ),
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
     )

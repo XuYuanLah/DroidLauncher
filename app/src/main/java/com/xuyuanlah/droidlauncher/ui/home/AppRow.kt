@@ -3,7 +3,6 @@ package com.xuyuanlah.droidlauncher.ui.home
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -84,7 +83,7 @@ fun AppRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = { actions.launch(app); onLaunched() }, onLongClick = { menuOpen = true })
+                .then(rememberPressClick(onClick = { actions.launch(app); onLaunched() }, onLongClick = { menuOpen = true }))
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = when (look.style.align) {

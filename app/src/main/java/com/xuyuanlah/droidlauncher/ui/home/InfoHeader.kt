@@ -64,6 +64,7 @@ fun InfoHeader(
     onNotificationClick: (NotificationInfo) -> Unit,
     onNotificationDismiss: (NotificationInfo) -> Unit,
     musicControls: MusicControls = MusicControls(),
+    modifier: Modifier = Modifier,
 ) {
     val look = LocalLook.current
     val style = look.style
@@ -86,7 +87,7 @@ fun InfoHeader(
     Column(
         verticalArrangement = Arrangement.spacedBy(style.spacing.dp),
         horizontalAlignment = horizontal,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     ) {
         style.order.forEach { element ->
             when (element) {

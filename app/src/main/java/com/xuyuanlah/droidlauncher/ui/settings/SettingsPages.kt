@@ -281,6 +281,8 @@ fun RailPage(vm: HomeViewModel, settings: HomeSettings) {
     SectionTitle("Side")
     ChoiceRows(RailSide.entries, style.railSide, { it.label }) { side -> vm.updateStyle { it.copy(railSide = side) } }
     SliderRow("Letter size", style.railLetterSize, 8..20, suffix = " sp") { v -> vm.updateStyle { it.copy(railLetterSize = v) } }
+    SwitchRow("Wave effect", style.railWave) { v -> vm.updateStyle { it.copy(railWave = v) } }
+    Hint("Letters near your finger swell and bow out, and a large bubble shows the current letter.")
     SwitchRow("Haptic tick per letter", style.railHaptics) { v -> vm.updateStyle { it.copy(railHaptics = v) } }
     SwitchRow("Always show letters", style.railAlwaysVisible) { v -> vm.updateStyle { it.copy(railAlwaysVisible = v) } }
     Hint("When off, the letters appear while you touch the edge or browse the A-Z list.")

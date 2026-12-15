@@ -259,8 +259,11 @@ fun AppsPage(vm: HomeViewModel, settings: HomeSettings) {
 
     SectionGap()
     SectionTitle("Search")
-    SwitchRow("Quick actions", style.quickActions) { v -> vm.updateStyle { it.copy(quickActions = v) } }
-    Hint("Type a phone number to call it, a sum like 12*3 to see the result, \"timer 5m\" to start a timer, or anything to search the web.")
+    SwitchRow(
+        "Quick actions",
+        style.quickActions,
+        subtitle = "Call a number, see a sum's result, \"timer 5m\", or search the web",
+    ) { v -> vm.updateStyle { it.copy(quickActions = v) } }
 
     SectionGap()
     SectionTitle("Hidden apps")

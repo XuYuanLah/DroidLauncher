@@ -4,10 +4,8 @@ import android.content.Intent
 import android.provider.AlarmClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,26 +26,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.xuyuanlah.droidlauncher.data.AppEntry
+import com.xuyuanlah.droidlauncher.data.EventInfo
+import com.xuyuanlah.droidlauncher.data.InfoLines
+import com.xuyuanlah.droidlauncher.data.NotificationInfo
 import com.xuyuanlah.droidlauncher.data.AppListLogic
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
-import com.xuyuanlah.droidlauncher.ui.theme.DroidLauncherTheme
-import kotlinx.coroutines.delay
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
 
 /**
  * The single home screen: info lines on top, then either the favorites or the full A-Z list,
@@ -66,6 +58,9 @@ fun HomeScreen(
     onToggleFavorite: (AppEntry) -> Unit,
     onAppInfo: (AppEntry) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenEvent: (EventInfo) -> Unit,
+    onOpenNotification: (NotificationInfo) -> Unit,
+    onDismissNotification: (NotificationInfo) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -117,6 +112,9 @@ fun HomeScreen(
                     onClockClick = {
                         runCatching { context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
                     },
+                    onEventClick = onOpenEvent,
+                    onNotificationClick = onOpenNotification,
+                    onNotificationDismiss = onDismissNotification,
                 )
                 Spacer(Modifier.height(32.dp))
 
@@ -159,64 +157,3 @@ fun HomeScreen(
 
 /** A light scrim so white text stays readable on bright wallpapers. Becomes a setting with the background options. */
 private fun Modifier.scrim(): Modifier = background(Color.Black.copy(alpha = 0.25f))
-
-@Composable
-private fun InfoHeader(settings: HomeSettings, info: InfoLines, onClockClick: () -> Unit) {
-    val now by produceState(LocalDateTime.now()) {
-        while (true) {
-            val current = LocalDateTime.now()
-            value = current
-            val nextMinute = current.truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)
-            delay(ChronoUnit.MILLIS.between(current, nextMinute).coerceAtLeast(1))
-        }
-    }
-    val visible = settings.visible
-    val dim = Color.White.copy(alpha = 0.75f)
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (HomeElement.Clock in visible) {
-            Text(
-                text = now.format(DateTimeFormatter.ofPattern(if (settings.use24Hour) "HH:mm" else "h:mm")),
-                fontSize = 72.sp,
-                fontWeight = FontWeight.Light,
-                modifier = Modifier.clickable(onClick = onClockClick),
-            )
-        }
-
-        val dateText = if (HomeElement.Date in visible) now.format(DateTimeFormatter.ofPattern("EEE, d MMM")) else null
-        val weatherText = info.weather?.takeIf { HomeElement.Weather in visible }
-            ?.let { "${it.condition} ${it.temperature}" }
-        val dateLine = listOfNotNull(dateText, weatherText).joinToString("  ·  ")
-        if (dateLine.isNotEmpty()) {
-            Text(dateLine, style = MaterialTheme.typography.titleMedium, color = dim)
-        }
-
-        info.nextEvent?.takeIf { HomeElement.NextEvent in visible }?.let {
-            Text("${it.title}  ·  ${it.time}", style = MaterialTheme.typography.titleMedium, color = dim)
-        }
-
-        info.notification?.takeIf { HomeElement.Notification in visible }?.let {
-            Column(Modifier.padding(top = 12.dp)) {
-                Text("${it.app}  ·  ${it.age}", style = MaterialTheme.typography.labelMedium, color = dim)
-                Text(it.sender, style = MaterialTheme.typography.bodyLarge)
-                Text(it.text, style = MaterialTheme.typography.bodyMedium, color = dim, maxLines = 1)
-            }
-        }
-    }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFF20262C, widthDp = 400, heightDp = 860)
-@Composable
-private fun HomeScreenPreview() {
-    DroidLauncherTheme {
-        InfoHeader(
-            settings = HomeSettings(),
-            info = InfoLines(
-                weather = WeatherInfo("28°", "Sunny"),
-                nextEvent = EventInfo("Movie night", "22:30"),
-                notification = NotificationInfo("Signal", "1h", "Alex", "See you there"),
-            ),
-            onClockClick = {},
-        )
-    }
-}

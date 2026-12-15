@@ -1,8 +1,11 @@
 package com.xuyuanlah.droidlauncher
 
+import android.Manifest
 import android.app.role.RoleManager
+import android.content.ComponentName
 import android.content.Intent
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -16,6 +19,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xuyuanlah.droidlauncher.data.HomeElement
+import com.xuyuanlah.droidlauncher.notifications.NotificationPreviewService
 import com.xuyuanlah.droidlauncher.ui.home.HomeScreen
 import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
 import com.xuyuanlah.droidlauncher.ui.home.ListMode
@@ -31,6 +36,9 @@ class MainActivity : ComponentActivity() {
     private val requestHomeRole =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshDefaultHome() }
 
+    private val requestCalendar =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.refresh() }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
@@ -41,6 +49,7 @@ class MainActivity : ComponentActivity() {
                 val settings by viewModel.settings.collectAsStateWithLifecycle()
                 val info by viewModel.info.collectAsStateWithLifecycle()
                 val mode by viewModel.mode.collectAsStateWithLifecycle()
+                val grants by viewModel.grants.collectAsStateWithLifecycle()
                 var showSettings by rememberSaveable { mutableStateOf(false) }
                 val iconPx = with(LocalDensity.current) { 32.dp.roundToPx() }
 
@@ -48,8 +57,19 @@ class MainActivity : ComponentActivity() {
                     SettingsScreen(
                         settings = settings,
                         isDefaultHome = isDefaultHome,
-                        onSetVisible = viewModel::setVisible,
+                        grants = grants,
+                        onSetVisible = { element, visible ->
+                            viewModel.setVisible(element, visible)
+                            // Ask for a line's permission only when the user turns that line on.
+                            if (visible && element == HomeElement.NextEvent && !grants.calendar) requestCalendarAccess()
+                            if (visible && element == HomeElement.Notification && !grants.notifications) {
+                                openNotificationAccess()
+                            }
+                        },
                         onSetUse24Hour = viewModel::setUse24Hour,
+                        onSetNotificationContent = viewModel::setNotificationContent,
+                        onRequestCalendar = ::requestCalendarAccess,
+                        onRequestNotifications = ::openNotificationAccess,
                         onRequestDefaultHome = ::requestDefaultHome,
                         onClose = { showSettings = false },
                     )
@@ -66,6 +86,9 @@ class MainActivity : ComponentActivity() {
                         onToggleFavorite = viewModel::toggleFavorite,
                         onAppInfo = viewModel.appRepository::openAppInfo,
                         onOpenSettings = { showSettings = true },
+                        onOpenEvent = viewModel::openEvent,
+                        onOpenNotification = viewModel::openNotification,
+                        onDismissNotification = viewModel::dismissNotification,
                     )
                 }
             }
@@ -75,6 +98,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshDefaultHome()
+        viewModel.refresh()
     }
 
     /** Pressing Home while already on the home screen returns to the favorites. */
@@ -87,12 +111,25 @@ class MainActivity : ComponentActivity() {
         isDefaultHome = roleManager.isRoleHeld(RoleManager.ROLE_HOME)
     }
 
+    private fun requestCalendarAccess() {
+        requestCalendar.launch(Manifest.permission.READ_CALENDAR)
+    }
+
+    /** Notification access has no runtime dialog; the user flips it in system settings. */
+    private fun openNotificationAccess() {
+        val component = ComponentName(this, NotificationPreviewService::class.java)
+        val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+            .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString())
+        runCatching { startActivity(detail) }
+            .onFailure { runCatching { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) } }
+    }
+
     private fun requestDefaultHome() {
         if (roleManager.isRoleAvailable(RoleManager.ROLE_HOME) && !roleManager.isRoleHeld(RoleManager.ROLE_HOME)) {
             requestHomeRole.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
         } else {
             // Role dialog unavailable or already declined twice: fall back to the system picker.
-            startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS))
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
         }
     }
 }

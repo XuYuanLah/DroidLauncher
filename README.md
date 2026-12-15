@@ -8,8 +8,13 @@ Scope and decisions live in the project's scope doc.
 First skeleton:
 
 - Registers as a home app (`HOME` intent filter) and offers to become the default through `RoleManager`.
-- Home screen with a large clock (tap opens alarms) and the date. Weather, next event and the
-  notification preview have slots but no data sources yet, so they stay hidden.
+- Home screen with a large clock (tap opens alarms) and the date. Weather has a slot but no
+  data source yet, so it stays hidden.
+- Next event: the next timed event left today from the system calendar (tap opens it). Needs
+  calendar access, asked for when the line is turned on in settings.
+- Notification preview: the single most recent notification (app, age, sender, first line).
+  Tap opens it, swipe sideways dismisses it. Needs Notification access, opened from settings.
+  On a sideloaded install Android may first ask you to "Allow restricted settings" in App info.
 - Up to 9 favorite apps, added and removed by long press.
 - A–Z rail on the right edge: touching it swaps the favorites for the full app list in place,
   dragging jumps between letters with a haptic tick, and the star returns to favorites.

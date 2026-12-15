@@ -4,6 +4,9 @@
     <!-- Lets the long-press menu open the system uninstall dialog. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- Next event line; asked for only when the user turns that line on. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
     <!-- Package visibility: lets LauncherApps and PackageManager see every launchable app. -->
     <queries>
         <intent>
@@ -40,5 +43,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Notification preview. Runs only after the user grants Notification access in system settings. -->
+        <service
+            android:name=".notifications.NotificationPreviewService"
+            android:exported="true"
+            android:label="@string/notification_preview_service"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

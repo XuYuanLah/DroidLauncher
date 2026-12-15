@@ -26,6 +26,8 @@ data class HomeSettings(
     val visible: Set<HomeElement> = HomeElement.entries.toSet(),
     val use24Hour: Boolean = true,
     val favorites: List<String> = emptyList(),
+    /** Notification preview shows sender and message; off shows the app name only. */
+    val notificationContent: Boolean = true,
 )
 
 /**
@@ -37,12 +39,14 @@ class SettingsRepository(private val context: Context) {
     private fun visibleKey(element: HomeElement) = booleanPreferencesKey("show_${element.name}")
     private val use24HourKey = booleanPreferencesKey("use_24_hour")
     private val favoritesKey = stringPreferencesKey("favorites")
+    private val notificationContentKey = booleanPreferencesKey("notification_content")
 
     val settings: Flow<HomeSettings> = context.dataStore.data.map { prefs ->
         HomeSettings(
             visible = HomeElement.entries.filter { prefs[visibleKey(it)] ?: true }.toSet(),
             use24Hour = prefs[use24HourKey] ?: true,
             favorites = prefs[favoritesKey]?.split(SEPARATOR)?.filter { it.isNotEmpty() } ?: emptyList(),
+            notificationContent = prefs[notificationContentKey] ?: true,
         )
     }
 
@@ -52,6 +56,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setUse24Hour(value: Boolean) {
         context.dataStore.edit { it[use24HourKey] = value }
+    }
+
+    suspend fun setNotificationContent(value: Boolean) {
+        context.dataStore.edit { it[notificationContentKey] = value }
     }
 
     suspend fun toggleFavorite(key: String) {

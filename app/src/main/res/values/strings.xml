@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">DroidLauncher</string>
+    <string name="notification_preview_service">DroidLauncher notification preview</string>
 </resources>

@@ -12,14 +12,41 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * Loads fonts by id: bundled ones from assets/fonts, imported ones from app storage. Imported files
  * are copied in through the system file picker, so the launcher needs no storage permission.
+ * A family downloaded from Google Fonts is a folder ("Inter.gf") with one file per weight; it is
+ * listed and picked like an imported file.
  */
 class FontRepository(private val context: Context) {
 
     private val dir = File(context.filesDir, "fonts")
     private val cache = ConcurrentHashMap<String, Typeface>()
 
-    /** File names of imported fonts, sorted. */
-    fun imported(): List<String> = dir.listFiles()?.map { it.name }?.sorted().orEmpty()
+    /** File names of imported fonts and folder names of downloaded families, sorted by name. */
+    fun imported(): List<String> = dir.listFiles()
+        ?.filter { it.isFile || (it.isDirectory && it.name.endsWith(GoogleFontsLogic.FAMILY_SUFFIX)) }
+        ?.map { it.name }
+        ?.sortedBy { it.lowercase() }
+        .orEmpty()
+
+    /** True when [family] from Google Fonts is downloaded. */
+    fun hasFamily(family: String): Boolean = File(dir, GoogleFontsLogic.folderName(family)).isDirectory
+
+    /**
+     * Moves downloaded weight files (weight to file) into place as one family, replacing an older
+     * download of it. Returns the font id.
+     */
+    fun installFamily(family: String, files: Map<Int, File>): String {
+        val name = GoogleFontsLogic.folderName(family)
+        val target = File(dir, name)
+        target.deleteRecursively()
+        target.mkdirs()
+        files.forEach { (weight, file) ->
+            val dest = File(target, GoogleFontsLogic.weightFile(weight))
+            if (!file.renameTo(dest)) file.copyTo(dest, overwrite = true)
+        }
+        val id = FontIds.fileId(name)
+        cache.keys.removeAll { it.startsWith("$id@") }
+        return id
+    }
 
     /**
      * Typeface for a bundled or imported [id] at [weight]; null for system families (Compose has
@@ -32,6 +59,7 @@ class FontRepository(private val context: Context) {
             id.startsWith("bundled:") -> Typeface.Builder(context.assets, "fonts/${id.removePrefix("bundled:")}.ttf")
             id.startsWith(FontIds.FILE_PREFIX) -> {
                 val file = File(dir, id.removePrefix(FontIds.FILE_PREFIX))
+                if (file.isDirectory) return familyTypeface(file, weight)?.also { cache[key] = it }
                 if (!file.isFile) return null
                 Typeface.Builder(file)
             }
@@ -42,6 +70,17 @@ class FontRepository(private val context: Context) {
         }.getOrNull() ?: return null
         cache[key] = typeface
         return typeface
+    }
+
+    /**
+     * A downloaded family's file closest to [weight]. Each file is a real cut, so no axis is set; it is
+     * tagged with the asked weight so Android does not fake bold on top of an already heavy cut.
+     */
+    private fun familyTypeface(folder: File, weight: Int): Typeface? {
+        val files = folder.listFiles()?.mapNotNull { f -> f.nameWithoutExtension.toIntOrNull()?.let { it to f } }?.toMap()
+            ?: return null
+        val nearest = GoogleFontsLogic.nearestWeight(files.keys.toList(), weight) ?: return null
+        return runCatching { Typeface.Builder(files.getValue(nearest)).setWeight(weight).build() }.getOrNull()
     }
 
     /** Copies a picked .ttf or .otf into app storage. Returns its font id, or null if it is not a usable font. */
@@ -62,7 +101,7 @@ class FontRepository(private val context: Context) {
     }
 
     fun delete(id: String) {
-        File(dir, id.removePrefix(FontIds.FILE_PREFIX)).delete()
+        File(dir, id.removePrefix(FontIds.FILE_PREFIX)).deleteRecursively()
         cache.keys.removeAll { it.startsWith("$id@") }
     }
 

@@ -27,6 +27,8 @@ import com.xuyuanlah.droidlauncher.data.FontIds
 import com.xuyuanlah.droidlauncher.data.Gesture
 import com.xuyuanlah.droidlauncher.data.GestureActions
 import com.xuyuanlah.droidlauncher.data.FontRepository
+import com.xuyuanlah.droidlauncher.data.GoogleFont
+import com.xuyuanlah.droidlauncher.data.GoogleFontsRepository
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
 import com.xuyuanlah.droidlauncher.data.MusicInfo
@@ -100,6 +102,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val weatherRepository = WeatherRepository(application)
     private val lyricsRepository = LyricsRepository(application)
     val fontRepository = FontRepository(application)
+    val googleFonts = GoogleFontsRepository(application, fontRepository)
     private val backgroundRepository = BackgroundRepository(application)
     private val musicRepository = MusicRepository(application)
     val usageRepository = UsageRepository(application)
@@ -601,6 +604,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         return id
     }
 
+    /** Downloads a Google Fonts family and returns its font id, or null when that failed. */
+    suspend fun downloadGoogleFont(font: GoogleFont): String? {
+        val id = googleFonts.download(font) ?: return null
+        _importedFonts.value = fontRepository.imported()
+        _fontsVersion.value++
+        return id
+    }
+
     /** Deletes an imported font; text that used it goes back to the system font. */
     fun deleteFont(id: String) {
         fontRepository.delete(id)
@@ -608,7 +619,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _fontsVersion.value++
         updateStyle { s ->
             fun TextSpec.reset() = if (font == id) copy(font = FontIds.SANS) else this
-            s.copy(clockText = s.clockText.reset(), infoText = s.infoText.reset(), labelText = s.labelText.reset())
+            s.copy(
+                clockText = s.clockText.reset(),
+                infoText = s.infoText.reset(),
+                labelText = s.labelText.reset(),
+                lyricsText = s.lyricsText.reset(),
+            )
         }
     }
 

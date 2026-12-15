@@ -26,6 +26,17 @@ object WeatherLogic {
         else -> Condition("·", "Unknown")
     }
 
+    /**
+     * Which app a weather tap opens, as an index into [labels] (parallel to [keys]), or null for none.
+     * The chosen app wins while it is installed; otherwise an app named exactly "Weather", then any
+     * app with "weather" in its name (Pixel Weather, Samsung Weather, Breezy Weather, ...).
+     */
+    fun pickApp(keys: List<String>, labels: List<String>, chosen: String?): Int? {
+        if (chosen != null) keys.indexOf(chosen).takeIf { it >= 0 }?.let { return it }
+        labels.indexOfFirst { it.trim().equals("weather", ignoreCase = true) }.takeIf { it >= 0 }?.let { return it }
+        return labels.indexOfFirst { it.contains("weather", ignoreCase = true) }.takeIf { it >= 0 }
+    }
+
     /** "28°" from 27.6; the unit is implied by the setting. */
     fun temperature(value: Double): String = "${value.roundToInt()}°"
 

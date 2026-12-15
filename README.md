@@ -11,7 +11,9 @@ First skeleton:
 - Home screen with a large clock (tap opens alarms) and the date.
 - Weather: condition symbol and temperature from Open-Meteo (no key, the launcher's only network
   request), refreshed every 30 minutes while the line is on. Uses approximate location rounded
-  to about 1 km, or a fixed city searched in settings. °C or °F.
+  to about 1 km, or a fixed city searched in settings. °C or °F. Tapping it opens the forecast in
+  your weather app (picked automatically by name, or chosen in Settings > Weather), or a web
+  forecast when no weather app is installed.
 - Next event: the next timed event left today from the system calendar (tap opens it). Needs
   calendar access, asked for when the line is turned on in settings.
 - Notification preview: the single most recent notification (app, age, sender, first line), from
@@ -26,8 +28,15 @@ First skeleton:
 - Motion: the clock and favorites fade and rise in when you come back home, rows press in softly
   when tapped, and long lists fade out at the edges.
 - Long press on an app: favorite, move up or down (favorites), rename, hide, app info, uninstall.
-- Music controls (off by default): song and artist with previous, play/pause and next; tap the
-  title to open the player. Uses the same Notification access as the preview.
+- Reorder favorites: hold an app or folder on the home screen and drag it up or down; let go to
+  save. Holding without moving opens the menu as before.
+- Music player (off by default, Settings > Music player): a card with the blurred album cover
+  behind it, cover, title, artist and album, a progress bar (tap to seek), and previous,
+  play/pause and next. Tap the title to open the music app. Uses the same Notification access as
+  the preview.
+- Lyrics (off by default): synced lyrics from LRCLIB (lrclib.net), looked up by title, artist,
+  album and length, scroll line by line under the player; tap them for the full lyrics and tap a
+  line to jump there. Coverage is good for popular songs and patchy for obscure or new ones.
 - Folders: long press an app, Add to folder. Folders sit at the top of the A-Z list, open as a
   popup, and can be added to favorites. Manage them in Settings, Folders.
 - Hidden apps leave the A-Z list but still come up in search, and open from Settings, Hidden apps.

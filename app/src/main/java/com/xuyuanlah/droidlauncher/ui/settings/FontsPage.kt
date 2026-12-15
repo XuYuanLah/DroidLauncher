@@ -22,6 +22,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.xuyuanlah.droidlauncher.ui.theme.LocalLook
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,11 +53,26 @@ fun FontsPage(vm: HomeViewModel, settings: HomeSettings) {
         if (uri != null) scope.launch { importFailed = vm.importFont(uri) == null }
     }
 
-    TextSpecEditor("Clock", style.clockText, vm, imported, sizes = 32..160) { spec -> { s: Style -> s.copy(clockText = spec) } }
+    val look = LocalLook.current
+    FontPreview(vm, Modifier.padding(bottom = 4.dp))
+    Hint("Preview of your home screen. It changes as you edit below.")
+    ColorRow("Text color", style.textColor, allowAuto = true) { c -> vm.updateStyle { it.copy(textColor = c) } }
     HorizontalDivider(Modifier.padding(vertical = 12.dp))
-    TextSpecEditor("Info lines", style.infoText, vm, imported, sizes = 10..32) { spec -> { s: Style -> s.copy(infoText = spec) } }
+    // Each section also shows a line in its own font, so the change is visible next to the sliders.
+    TextSpecEditor(
+        "Clock", style.clockText, vm, imported, sizes = 32..160,
+        sample = "12:45", sampleStyle = look.clock.copy(fontSize = look.clock.fontSize * 0.6f),
+    ) { spec -> { s: Style -> s.copy(clockText = spec) } }
     HorizontalDivider(Modifier.padding(vertical = 12.dp))
-    TextSpecEditor("App labels", style.labelText, vm, imported, sizes = 10..32) { spec -> { s: Style -> s.copy(labelText = spec) } }
+    TextSpecEditor(
+        "Info lines", style.infoText, vm, imported, sizes = 10..32,
+        sample = "Mon, 15 Dec · 28° Clear", sampleStyle = look.info.copy(color = look.dimText),
+    ) { spec -> { s: Style -> s.copy(infoText = spec) } }
+    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    TextSpecEditor(
+        "App labels", style.labelText, vm, imported, sizes = 10..32,
+        sample = "Messages", sampleStyle = look.label,
+    ) { spec -> { s: Style -> s.copy(labelText = spec) } }
 
     HorizontalDivider(Modifier.padding(vertical = 12.dp))
     SectionTitle("Your fonts")
@@ -76,10 +98,24 @@ private fun TextSpecEditor(
     vm: HomeViewModel,
     imported: List<String>,
     sizes: IntRange,
+    sample: String,
+    sampleStyle: TextStyle,
     change: (TextSpec) -> (Style) -> Style,
 ) {
     var choosing by remember { mutableStateOf(false) }
     SectionTitle(title)
+    // Drawn on a soft card in the home text color, since that color may not read on the settings background.
+    Text(
+        sample,
+        style = sampleStyle,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(if (LocalLook.current.dark) Color(0xFF1E2630) else Color(0xFFE6EBF0))
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    )
     NavRow("Font", FontIds.displayName(spec.font)) { choosing = true }
     SliderRow("Size", spec.size, sizes, suffix = " sp") { v -> vm.updateStyle(change(spec.copy(size = v))) }
     SliderRow("Weight", spec.weight, 100..900, step = 100) { v -> vm.updateStyle(change(spec.copy(weight = v))) }

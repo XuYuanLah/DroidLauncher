@@ -167,6 +167,13 @@ class SettingsRepository(private val context: Context) {
         context.dataStore.edit { prefs -> prefs[styleKey] = StyleCodec.encode(change(StyleCodec.decode(prefs[styleKey]))) }
     }
 
+    suspend fun reorderFavorites(shownInNewOrder: List<String>) {
+        context.dataStore.edit { prefs ->
+            prefs[favoritesKey] = AppListLogic.reorderFavorites(prefs[favoritesKey].splitKeys(), shownInNewOrder)
+                .joinToString(SEPARATOR)
+        }
+    }
+
     suspend fun moveFavorite(key: String, delta: Int) {
         context.dataStore.edit { prefs ->
             prefs[favoritesKey] = AppListLogic.moveFavorite(prefs[favoritesKey].splitKeys(), key, delta).joinToString(SEPARATOR)

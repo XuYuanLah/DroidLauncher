@@ -36,6 +36,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
@@ -109,6 +113,8 @@ fun HomeScreen(
     onDismissNotification: (NotificationInfo) -> Unit,
     musicControls: MusicControls,
     modifier: Modifier = Modifier,
+    /** Saves the favorites order after a drag (keys as shown, apps and folders). */
+    onReorderFavorites: (List<String>) -> Unit = {},
 ) {
     val context = LocalContext.current
     val look = LocalLook.current
@@ -120,12 +126,21 @@ fun HomeScreen(
     val folderItems = remember(settings.folders, byKey) {
         settings.folders.map { f -> HomeItem.FolderItem(f, f.apps.mapNotNull { byKey[it] }) }
     }
-    val favorites = remember(settings.favorites, byKey, folderItems, style.favoriteSlots) {
+    val savedFavorites = remember(settings.favorites, byKey, folderItems, style.favoriteSlots) {
         settings.favorites.mapNotNull { key ->
             FolderLogic.idFromFavorite(key)?.let { id -> folderItems.firstOrNull { it.folder.id == id } }
                 ?: byKey[key]?.let { HomeItem.AppItem(it) }
         }.take(style.favoriteSlots)
     }
+    // Hold and drag to reorder: while dragging (and until the new order is saved) the list follows
+    // the live order instead of the saved one.
+    val reorder = rememberFavoritesReorder(listState, onReorderFavorites)
+    LaunchedEffect(settings.favorites) { reorder.settled() }
+    val favorites = reorder.order?.let { live ->
+        val byItemKey = savedFavorites.associateBy { it.key }
+        live.mapNotNull { byItemKey[it] }
+    } ?: savedFavorites
+    val favoriteKeys = favorites.map { it.key }
     // Folders sit above the A-Z apps; the rail's letter jumps skip past them.
     val allItems = remember(apps, folderItems) { folderItems + apps.map { HomeItem.AppItem(it) } }
     val sections = remember(apps) { apps.map { AppListLogic.sectionOf(it.label) } }
@@ -280,17 +295,27 @@ fun HomeScreen(
                             itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
                                 // Rows fade and slide into place when the list changes (favorites added, sort, search).
                                 // On the home view, favorites also follow the header in, one after another.
-                                val rowModifier = Modifier.animateItem().then(
-                                    if (mode == ListMode.Favorites) {
-                                        Modifier.graphicsLayer {
-                                            val p = staggered(entrance.value, index + 1)
-                                            alpha = p
-                                            translationY = (1f - p) * risePx
-                                        }
-                                    } else {
-                                        Modifier
-                                    },
-                                )
+                                // The row being dragged follows the finger, lifted above the others.
+                                val dragging = mode == ListMode.Favorites && reorder.draggingKey == item.key
+                                val rowModifier = Modifier
+                                    .animateItem(placementSpec = if (dragging) null else spring<IntOffset>(stiffness = Spring.StiffnessMediumLow))
+                                    .then(
+                                        if (mode == ListMode.Favorites) {
+                                            Modifier
+                                                .zIndex(if (dragging) 1f else 0f)
+                                                .graphicsLayer {
+                                                    val p = staggered(entrance.value, index + 1)
+                                                    alpha = if (dragging) 0.92f else p
+                                                    translationY = if (dragging) reorder.offsetY else (1f - p) * risePx
+                                                    val lift = if (dragging) 1.04f else 1f
+                                                    scaleX = lift
+                                                    scaleY = lift
+                                                }
+                                        } else {
+                                            Modifier
+                                        },
+                                    )
+                                val reorderHere = if (mode == ListMode.Favorites) reorder else null
                                 when (item) {
                                     is HomeItem.AppItem -> AppRow(
                                         modifier = rowModifier,
@@ -303,6 +328,8 @@ fun HomeScreen(
                                         showIcon = mode != ListMode.Favorites || style.favoriteIcons,
                                         showLabel = mode != ListMode.Favorites || style.favoriteLabels,
                                         folders = settings.folders,
+                                        reorder = reorderHere,
+                                        reorderKeys = favoriteKeys,
                                     )
                                     is HomeItem.FolderItem -> FolderRow(
                                         modifier = rowModifier,
@@ -314,6 +341,8 @@ fun HomeScreen(
                                         canAddFavorite = canAddFavorite,
                                         allFolders = settings.folders,
                                         showLabel = mode != ListMode.Favorites || style.favoriteLabels,
+                                        reorder = reorderHere,
+                                        reorderKeys = favoriteKeys,
                                     )
                                 }
                             }

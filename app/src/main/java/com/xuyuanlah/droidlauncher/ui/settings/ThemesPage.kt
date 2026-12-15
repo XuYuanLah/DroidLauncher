@@ -136,7 +136,6 @@ private fun ThemeEditor(vm: HomeViewModel, settings: HomeSettings, existing: Sav
         }
         "Font" -> {
             FontsPage(vm, settings)
-            ColorRow("Text color", style.textColor, allowAuto = true) { c -> vm.updateStyle { it.copy(textColor = c) } }
         }
         "Colors" -> ColorsPage(vm, settings)
         "Global" -> {

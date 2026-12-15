@@ -57,6 +57,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.xuyuanlah.droidlauncher.data.TrackKey
+import com.xuyuanlah.droidlauncher.data.LyricsState
+import com.xuyuanlah.droidlauncher.data.LyricsRepository
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.Flow
 
 /** What the list area under the info lines shows. */
 enum class ListMode { Favorites, AllApps, Search }
@@ -76,6 +82,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(application)
     private val calendarRepository = CalendarRepository(application)
     private val weatherRepository = WeatherRepository(application)
+    private val lyricsRepository = LyricsRepository(application)
     val fontRepository = FontRepository(application)
     private val backgroundRepository = BackgroundRepository(application)
     private val musicRepository = MusicRepository(application)
@@ -188,16 +195,35 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     ) { on, granted -> on && granted }
         .distinctUntilChanged()
         .flatMapLatest { active -> if (active) musicRepository.music() else flowOf<MusicInfo?>(null) }
+        // Shared: both the player and the lyrics lookup follow it, with one set of session callbacks.
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    /** Lyrics follow the track (not its position), and are looked up only while turned on. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val lyrics: Flow<LyricsState> = combine(
+        music.map { t -> t?.let { TrackKey(it.title, it.artist, it.album, it.durationMs) } }.distinctUntilChanged(),
+        settings.map { it.style.musicLyrics }.distinctUntilChanged(),
+    ) { key, on -> if (on) key else null }
+        .distinctUntilChanged()
+        .transformLatest { key ->
+            if (key == null) {
+                emit(LyricsState.Off)
+            } else {
+                emit(LyricsState.Loading)
+                emit(lyricsRepository.lyrics(key)?.let { LyricsState.Ready(it) } ?: LyricsState.Missing)
+            }
+        }
 
     val info: StateFlow<InfoLines> = combine(
         nextEvent,
         weather,
         NotificationPreviewService.preview,
-        music,
+        combine(music, lyrics) { track, words -> track to words },
         settings,
-    ) { event, weather, note, track, s ->
+    ) { event, weather, note, (track, words), s ->
         InfoLines(
             music = track,
+            lyrics = if (track != null) words else LyricsState.Off,
             weather = weather,
             nextEvent = event,
             notification = note?.takeIf { HomeElement.Notification in s.visible },
@@ -310,6 +336,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsRepository.setOnboarded() }
     }
 
+    /** Saves the favorites order after a drag; [keys] are the shown favorites (apps and folders). */
+    fun reorderFavorites(keys: List<String>) {
+        viewModelScope.launch { settingsRepository.reorderFavorites(keys) }
+    }
+
     fun moveFavorite(app: AppEntry, delta: Int) {
         viewModelScope.launch { settingsRepository.moveFavorite(app.key, delta) }
     }
@@ -349,6 +380,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun musicNext() = musicRepository.next()
 
+    fun musicSeek(positionMs: Long) = musicRepository.seekTo(positionMs)
+
     fun musicPrevious() = musicRepository.previous()
 
     fun openPlayer() = musicRepository.openPlayer()
@@ -359,13 +392,29 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissNotification(info: NotificationInfo) = NotificationPreviewService.dismiss(info)
 
+    /**
+     * Opens a forecast: the weather app chosen in settings, else an installed app named like a
+     * weather app, else a web forecast search for the city (or "near me").
+     */
     fun openWeather() {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=weather"))
-        // A weather app that handles the generic forecast search wins over the browser when present.
-        val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, "weather")
+        val s = settings.value
+        val all = allApps.value
+        val index = WeatherLogic.pickApp(all.map { it.key }, all.map { it.label }, s.style.weatherApp)
+        if (index != null && runCatching { appRepository.launch(all[index]) }.isSuccess) return
+        val place = s.weatherCity?.name ?: "near me"
+        val query = "weather forecast $place"
         val app = getApplication<Application>()
+        val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query)
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(query)))
         runCatching { app.startActivity(search.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { runCatching { app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            .onFailure { runCatching { app.startActivity(web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    }
+
+    /** Label of the app a weather tap opens now, or null when it falls back to a web forecast. */
+    fun weatherAppLabel(): String? {
+        val all = allApps.value
+        return WeatherLogic.pickApp(all.map { it.key }, all.map { it.label }, settings.value.style.weatherApp)
+            ?.let { all[it].label }
     }
 
     suspend fun searchCity(query: String): List<City> = weatherRepository.searchCity(query)

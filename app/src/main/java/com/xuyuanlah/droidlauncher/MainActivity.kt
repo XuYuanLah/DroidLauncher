@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
                         onNext = viewModel::musicNext,
                         onPrevious = viewModel::musicPrevious,
                         onOpen = viewModel::openPlayer,
+                        onSeek = viewModel::musicSeek,
                     )
                 }
 
@@ -170,6 +171,7 @@ class MainActivity : ComponentActivity() {
                         onOpenNotification = viewModel::openNotification,
                         onDismissNotification = viewModel::dismissNotification,
                         musicControls = musicControls,
+                        onReorderFavorites = viewModel::reorderFavorites,
                     )
                 }
             }

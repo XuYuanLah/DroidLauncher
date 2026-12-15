@@ -87,4 +87,21 @@ class AppListLogicTest {
         val counts = mapOf("a/b#0" to 3, "c/d#0" to 12)
         assertEquals(counts, AppListLogic.decodeCounts(AppListLogic.encodeCounts(counts)))
     }
+
+    @Test
+    fun reorderFavorites_keepsHiddenKeysAfterShown() {
+        val saved = listOf("a", "gone", "b", "folder:1", "c")
+        assertEquals(
+            listOf("folder:1", "a", "b", "c", "gone"),
+            AppListLogic.reorderFavorites(saved, listOf("folder:1", "a", "b", "c")),
+        )
+        assertEquals(listOf("b", "a"), AppListLogic.reorderFavorites(listOf("a", "b"), listOf("b", "x", "a")))
+    }
+
+    @Test
+    fun moved_movesOneItem() {
+        assertEquals(listOf(2, 1, 3), AppListLogic.moved(listOf(1, 2, 3), 1, 0))
+        assertEquals(listOf(2, 3, 1), AppListLogic.moved(listOf(1, 2, 3), 0, 2))
+        assertEquals(listOf(1, 2, 3), AppListLogic.moved(listOf(1, 2, 3), 0, 5))
+    }
 }

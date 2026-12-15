@@ -4,6 +4,7 @@ import android.app.ActivityOptions
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -16,12 +17,22 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 
-/** What is playing, for the music line on the home screen. */
+/** What is playing, for the music player on the home screen. */
 data class MusicInfo(
     val title: String,
     val artist: String,
     val playing: Boolean,
     val packageName: String,
+    val album: String = "",
+    /** Track length in ms; 0 when the player does not say. */
+    val durationMs: Long = 0,
+    /** Position in ms at [positionAtMs] (SystemClock.elapsedRealtime); see LyricsLogic.position. */
+    val positionMs: Long = 0,
+    val positionAtMs: Long = 0,
+    val speed: Float = 1f,
+    val canSeek: Boolean = false,
+    /** Cover art from the player, when it sends one. */
+    val art: Bitmap? = null,
 )
 
 /**
@@ -90,11 +101,21 @@ class MusicRepository(private val context: Context) {
         val artist = meta.getString(MediaMetadata.METADATA_KEY_ARTIST)
             ?: meta.getString(MediaMetadata.METADATA_KEY_ALBUM_ARTIST)
             ?: ""
+        val state = controller.playbackState
         return MusicInfo(
             title = title,
             artist = artist,
-            playing = controller.playbackState?.state == PlaybackState.STATE_PLAYING,
+            playing = state?.state == PlaybackState.STATE_PLAYING,
             packageName = controller.packageName,
+            album = meta.getString(MediaMetadata.METADATA_KEY_ALBUM).orEmpty(),
+            durationMs = meta.getLong(MediaMetadata.METADATA_KEY_DURATION).coerceAtLeast(0),
+            positionMs = state?.position?.coerceAtLeast(0) ?: 0,
+            positionAtMs = state?.lastPositionUpdateTime ?: 0,
+            speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f,
+            canSeek = (state?.actions ?: 0L) and PlaybackState.ACTION_SEEK_TO != 0L,
+            art = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
+                ?: meta.getBitmap(MediaMetadata.METADATA_KEY_ART)
+                ?: meta.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON),
         )
     }
 
@@ -105,6 +126,10 @@ class MusicRepository(private val context: Context) {
         } else {
             controller.transportControls.play()
         }
+    }
+
+    fun seekTo(positionMs: Long) {
+        current?.transportControls?.seekTo(positionMs.coerceAtLeast(0))
     }
 
     fun next() {

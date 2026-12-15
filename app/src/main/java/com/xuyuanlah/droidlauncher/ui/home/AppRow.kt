@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -61,6 +62,9 @@ fun AppRow(
     inFolder: String? = null,
     /** Called after the app is launched, so a folder popup can close. */
     onLaunched: () -> Unit = {},
+    /** Set on the home favorites: hold and drag to reorder; [reorderKeys] are the favorites as shown. */
+    reorder: FavoritesReorder? = null,
+    reorderKeys: List<String> = emptyList(),
 ) {
     var pickingFolder by remember { mutableStateOf(false) }
     val look = LocalLook.current
@@ -70,12 +74,7 @@ fun AppRow(
     val context = LocalContext.current
     // A new AppActions arrives whenever the icon style, size, color or a custom icon changes.
     val icon by produceState<ImageBitmap?>(null, app.key, actions) { value = actions.loadIcon(app) }
-    val shape = when (look.style.iconShape) {
-        IconShape.Original -> null
-        IconShape.Circle -> CircleShape
-        IconShape.Rounded -> RoundedCornerShape(percent = 22)
-        IconShape.Square -> RectangleShape
-    }
+    val shape = iconShapeOf(look.style.iconShape)
     // "No icons" is text only, with no space kept for an icon.
     val drawIcon = showIcon && look.style.iconStyle != IconStyle.None
 
@@ -83,7 +82,19 @@ fun AppRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(rememberPressClick(onClick = { actions.launch(app); onLaunched() }, onLongClick = { menuOpen = true }))
+                .then(
+                    rememberPressClick(
+                        onClick = {
+                            if (reorder?.skipClick(app.key) != true) {
+                                actions.launch(app)
+                                onLaunched()
+                            }
+                        },
+                        // While reorderable, the hold is the drag gesture's; a hold without moving opens the menu.
+                        onLongClick = if (reorder == null) ({ menuOpen = true }) else null,
+                    ),
+                )
+                .then(rememberReorderGesture(reorder, app.key, reorderKeys) { menuOpen = true })
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = when (look.style.align) {
@@ -203,4 +214,12 @@ private fun RenameDialog(app: AppEntry, onSave: (String?) -> Unit, onDismiss: ()
             }
         },
     )
+}
+
+/** The clip for the icon shape setting; null keeps each icon's own outline. Folders use it too. */
+fun iconShapeOf(shape: IconShape): Shape? = when (shape) {
+    IconShape.Original -> null
+    IconShape.Circle -> CircleShape
+    IconShape.Rounded -> RoundedCornerShape(percent = 22)
+    IconShape.Square -> RectangleShape
 }

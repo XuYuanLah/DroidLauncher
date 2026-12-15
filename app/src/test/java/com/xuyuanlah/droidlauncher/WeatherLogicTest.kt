@@ -36,4 +36,15 @@ class WeatherLogicTest {
         assertTrue(WeatherLogic.isFresh(now - 29 * 60_000, now))
         assertFalse(WeatherLogic.isFresh(now - 30 * 60_000, now))
     }
+
+    @Test
+    fun pickApp_prefersChosenThenExactNameThenAnyWeatherApp() {
+        val keys = listOf("cam", "breezy", "pixel", "notes")
+        val labels = listOf("Camera", "Breezy Weather", "Weather", "Notes")
+        assertEquals(3, WeatherLogic.pickApp(keys, labels, chosen = "notes"))
+        assertEquals(2, WeatherLogic.pickApp(keys, labels, chosen = null))
+        assertEquals(2, WeatherLogic.pickApp(keys, labels, chosen = "uninstalled"))
+        assertEquals(1, WeatherLogic.pickApp(keys.take(2), labels.take(2), chosen = null))
+        assertEquals(null, WeatherLogic.pickApp(listOf("cam"), listOf("Camera"), chosen = null))
+    }
 }

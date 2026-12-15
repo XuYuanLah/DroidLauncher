@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xuyuanlah.droidlauncher.data.FontIds
+import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
 
 /** The settings sections, each its own page so no page gets long. */
@@ -38,6 +39,7 @@ enum class SettingsPage(val title: String) {
     Home("Home screen"),
     Clock("Clock and date"),
     Weather("Weather"),
+    Music("Music player"),
     Notifications("Notification preview"),
     Fonts("Fonts"),
     Colors("Colors and theme"),
@@ -53,7 +55,7 @@ enum class SettingsPage(val title: String) {
 /** The main settings list, in groups. Every [SettingsPage] appears in exactly one group. */
 private val SETTINGS_GROUPS = listOf(
     "Personalize" to listOf(SettingsPage.Themes, SettingsPage.Fonts, SettingsPage.Colors, SettingsPage.Background, SettingsPage.Icons),
-    "Home screen" to listOf(SettingsPage.Home, SettingsPage.Clock, SettingsPage.Weather, SettingsPage.Notifications),
+    "Home screen" to listOf(SettingsPage.Home, SettingsPage.Clock, SettingsPage.Weather, SettingsPage.Music, SettingsPage.Notifications),
     "Apps" to listOf(SettingsPage.Apps, SettingsPage.Folders, SettingsPage.Rail),
     "More" to listOf(SettingsPage.Gestures, SettingsPage.Backup),
 )
@@ -106,6 +108,15 @@ fun SettingsScreen(
                         SettingsPage.Clock to if (settings.use24Hour) "24-hour" else "12-hour",
                         SettingsPage.Weather to (settings.weatherCity?.name ?: "Current location") +
                             if (settings.weatherFahrenheit) ", °F" else ", °C",
+                        SettingsPage.Music to if (HomeElement.Music !in settings.visible) {
+                            "Off"
+                        } else {
+                            listOfNotNull(
+                                "On",
+                                "cover art".takeIf { style.musicArt },
+                                "lyrics".takeIf { style.musicLyrics },
+                            ).joinToString(", ")
+                        },
                         SettingsPage.Notifications to if (settings.notificationContent) "Sender and message" else "App name only",
                         SettingsPage.Fonts to listOf(style.clockText.font, style.infoText.font, style.labelText.font)
                             .distinct().joinToString(", ") { FontIds.displayName(it) },
@@ -132,6 +143,7 @@ fun SettingsScreen(
                 SettingsPage.Home -> HomePage(vm, settings)
                 SettingsPage.Clock -> ClockPage(vm, settings)
                 SettingsPage.Weather -> WeatherPage(vm, settings)
+                SettingsPage.Music -> MusicPage(vm, settings)
                 SettingsPage.Notifications -> NotificationsPage(vm, settings)
                 SettingsPage.Fonts -> FontsPage(vm, settings)
                 SettingsPage.Colors -> ColorsPage(vm, settings)

@@ -129,6 +129,10 @@ data class Style(
     val iconPack: String? = null,
     /** App key opened by tapping the weather; null picks an installed weather app by name. */
     val weatherApp: String? = null,
+    /** Music player: blurred cover art behind it, a progress bar, and synced lyrics (fetched online). */
+    val musicArt: Boolean = true,
+    val musicProgress: Boolean = true,
+    val musicLyrics: Boolean = false,
     val iconSize: Int = 32,
     val iconShape: IconShape = IconShape.Original,
 
@@ -225,6 +229,9 @@ object StyleCodec {
         "iconStyle" to s.iconStyle.name,
         "iconPack" to (s.iconPack ?: ""),
         "weatherApp" to (s.weatherApp ?: ""),
+        "musicArt" to "${s.musicArt}",
+        "musicProgress" to "${s.musicProgress}",
+        "musicLyrics" to "${s.musicLyrics}",
         "iconSize" to "${s.iconSize}",
         "iconShape" to s.iconShape.name,
         "hideStatusBar" to "${s.hideStatusBar}",
@@ -272,6 +279,9 @@ object StyleCodec {
             iconStyle = enumOr(m["iconStyle"], d.iconStyle),
             iconPack = m["iconPack"]?.takeIf { it.isNotBlank() },
             weatherApp = m["weatherApp"]?.takeIf { it.isNotBlank() },
+            musicArt = bool("musicArt", d.musicArt),
+            musicProgress = bool("musicProgress", d.musicProgress),
+            musicLyrics = bool("musicLyrics", d.musicLyrics),
             iconSize = int("iconSize", d.iconSize, 16..64),
             iconShape = enumOr(m["iconShape"], d.iconShape),
             hideStatusBar = bool("hideStatusBar", d.hideStatusBar),

@@ -132,7 +132,7 @@ fun HomePage(vm: HomeViewModel, settings: HomeSettings) {
 }
 
 @Composable
-private fun NotificationGrantRow(lead: String = "Needs Notification access.") {
+internal fun NotificationGrantRow(lead: String = "Needs Notification access.") {
     val context = LocalContext.current
     GrantRow(
         "$lead If Android says the setting is restricted, open App info, " +
@@ -436,4 +436,30 @@ private fun CityPicker(city: City?, onSetCity: (City?) -> Unit, onSearch: suspen
             }
         }
     }
+}
+
+@Composable
+fun MusicPage(vm: HomeViewModel, settings: HomeSettings) {
+    val style = settings.style
+    val grants by vm.grants.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val on = HomeElement.Music in settings.visible
+    SwitchRow("Show the player on the home screen", on) { v ->
+        vm.setVisible(HomeElement.Music, v)
+        if (v && !grants.notifications) NotificationPreviewService.openAccessSettings(context)
+    }
+    if (on && !grants.notifications) {
+        NotificationGrantRow("The player reads what's playing through Notification access.")
+    }
+    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SwitchRow("Cover art background", style.musicArt) { v -> vm.updateStyle { it.copy(musicArt = v) } }
+    Hint("Blurs the album cover behind the player, with white text on top.")
+    SwitchRow("Progress bar", style.musicProgress) { v -> vm.updateStyle { it.copy(musicProgress = v) } }
+    Hint("Shows elapsed and total time. Tap the bar to jump, when the music app allows it.")
+    SwitchRow("Lyrics", style.musicLyrics) { v -> vm.updateStyle { it.copy(musicLyrics = v) } }
+    Hint(
+        "Synced lyrics come from LRCLIB (lrclib.net), a free community library: the song's title, artist, " +
+            "album and length are sent to look them up. Popular songs are usually there, but less known or " +
+            "very new songs often are not. Tap the lyrics to read them all and jump to a line.",
+    )
 }

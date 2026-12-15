@@ -124,6 +124,7 @@ class MainActivity : ComponentActivity() {
                         onNext = viewModel::musicNext,
                         onPrevious = viewModel::musicPrevious,
                         onOpen = viewModel::openPlayer,
+                        onSeek = viewModel::musicSeek,
                     )
                 }
 

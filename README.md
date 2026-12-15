@@ -28,8 +28,13 @@ First skeleton:
 - Motion: the clock and favorites fade and rise in when you come back home, rows press in softly
   when tapped, and long lists fade out at the edges.
 - Long press on an app: favorite, move up or down (favorites), rename, hide, app info, uninstall.
-- Music controls (off by default): song and artist with previous, play/pause and next; tap the
-  title to open the player. Uses the same Notification access as the preview.
+- Music player (off by default, Settings > Music player): a card with the blurred album cover
+  behind it, cover, title, artist and album, a progress bar (tap to seek), and previous,
+  play/pause and next. Tap the title to open the music app. Uses the same Notification access as
+  the preview.
+- Lyrics (off by default): synced lyrics from LRCLIB (lrclib.net), looked up by title, artist,
+  album and length, scroll line by line under the player; tap them for the full lyrics and tap a
+  line to jump there. Coverage is good for popular songs and patchy for obscure or new ones.
 - Folders: long press an app, Add to folder. Folders sit at the top of the A-Z list, open as a
   popup, and can be added to favorites. Manage them in Settings, Folders.
 - Hidden apps leave the A-Z list but still come up in search, and open from Settings, Hidden apps.

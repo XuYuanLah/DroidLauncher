@@ -149,7 +149,7 @@ fun InfoHeader(
                 }
 
                 HomeElement.Music -> info.music?.takeIf { HomeElement.Music in visible }?.let { track ->
-                    MusicLine(track, musicControls)
+                    MusicCard(track, info.lyrics, musicControls, Modifier.padding(top = 4.dp))
                 }
 
                 else -> Unit
@@ -158,49 +158,14 @@ fun InfoHeader(
     }
 }
 
-/** Callbacks for the music line's buttons; tapping the title opens the player. */
+/** Callbacks for the music player's buttons; tapping the title opens the player. */
 class MusicControls(
     val onPlayPause: () -> Unit = {},
     val onNext: () -> Unit = {},
     val onPrevious: () -> Unit = {},
     val onOpen: () -> Unit = {},
+    val onSeek: (Long) -> Unit = {},
 )
-
-/** "Song · Artist" with previous, play or pause, and next. */
-@Composable
-private fun MusicLine(track: MusicInfo, controls: MusicControls) {
-    val look = LocalLook.current
-    val textAlign = look.style.align.toTextAlign()
-    val line = look.info.copy(color = look.dimText, textAlign = textAlign)
-    val button = look.info.copy(color = look.text, fontSize = look.info.fontSize * 1.25f)
-    Column(horizontalAlignment = look.style.align.toHorizontal()) {
-        Text(
-            text = listOf(track.title, track.artist).filter { it.isNotBlank() }.joinToString("  ·  "),
-            style = line,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.clickable(onClick = controls.onOpen),
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(20.dp), modifier = Modifier.padding(top = 2.dp)) {
-            // U+FE0E asks for text glyphs so the buttons match the font instead of color emoji.
-            MusicButton("⏮\uFE0E", "Previous", button, controls.onPrevious)
-            MusicButton(if (track.playing) "⏸\uFE0E" else "▶\uFE0E", if (track.playing) "Pause" else "Play", button, controls.onPlayPause)
-            MusicButton("⏭\uFE0E", "Next", button, controls.onNext)
-        }
-    }
-}
-
-@Composable
-private fun MusicButton(symbol: String, label: String, style: androidx.compose.ui.text.TextStyle, onClick: () -> Unit) {
-    Text(
-        text = symbol,
-        style = style,
-        modifier = Modifier
-            .clickable(onClick = onClick)
-            .padding(horizontal = 4.dp, vertical = 2.dp)
-            .semantics { contentDescription = label },
-    )
-}
 
 /** The clock as one line ("09:41") or stacked hours over minutes. Tap opens the alarm app. */
 @Composable

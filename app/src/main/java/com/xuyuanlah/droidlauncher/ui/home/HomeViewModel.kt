@@ -57,6 +57,12 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import com.xuyuanlah.droidlauncher.data.TrackKey
+import com.xuyuanlah.droidlauncher.data.LyricsState
+import com.xuyuanlah.droidlauncher.data.LyricsRepository
+import kotlinx.coroutines.flow.transformLatest
+import kotlinx.coroutines.flow.shareIn
+import kotlinx.coroutines.flow.Flow
 
 /** What the list area under the info lines shows. */
 enum class ListMode { Favorites, AllApps, Search }
@@ -76,6 +82,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(application)
     private val calendarRepository = CalendarRepository(application)
     private val weatherRepository = WeatherRepository(application)
+    private val lyricsRepository = LyricsRepository(application)
     val fontRepository = FontRepository(application)
     private val backgroundRepository = BackgroundRepository(application)
     private val musicRepository = MusicRepository(application)
@@ -188,16 +195,35 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     ) { on, granted -> on && granted }
         .distinctUntilChanged()
         .flatMapLatest { active -> if (active) musicRepository.music() else flowOf<MusicInfo?>(null) }
+        // Shared: both the player and the lyrics lookup follow it, with one set of session callbacks.
+        .shareIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), replay = 1)
+
+    /** Lyrics follow the track (not its position), and are looked up only while turned on. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val lyrics: Flow<LyricsState> = combine(
+        music.map { t -> t?.let { TrackKey(it.title, it.artist, it.album, it.durationMs) } }.distinctUntilChanged(),
+        settings.map { it.style.musicLyrics }.distinctUntilChanged(),
+    ) { key, on -> if (on) key else null }
+        .distinctUntilChanged()
+        .transformLatest { key ->
+            if (key == null) {
+                emit(LyricsState.Off)
+            } else {
+                emit(LyricsState.Loading)
+                emit(lyricsRepository.lyrics(key)?.let { LyricsState.Ready(it) } ?: LyricsState.Missing)
+            }
+        }
 
     val info: StateFlow<InfoLines> = combine(
         nextEvent,
         weather,
         NotificationPreviewService.preview,
-        music,
+        combine(music, lyrics) { track, words -> track to words },
         settings,
-    ) { event, weather, note, track, s ->
+    ) { event, weather, note, (track, words), s ->
         InfoLines(
             music = track,
+            lyrics = if (track != null) words else LyricsState.Off,
             weather = weather,
             nextEvent = event,
             notification = note?.takeIf { HomeElement.Notification in s.visible },
@@ -348,6 +374,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun musicPlayPause() = musicRepository.playPause()
 
     fun musicNext() = musicRepository.next()
+
+    fun musicSeek(positionMs: Long) = musicRepository.seekTo(positionMs)
 
     fun musicPrevious() = musicRepository.previous()
 

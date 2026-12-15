@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,12 +35,16 @@ fun ScreenTimePage(vm: HomeViewModel, settings: HomeSettings) {
     val all by vm.searchableApps.collectAsStateWithLifecycle()
     var choosing by remember { mutableStateOf(false) }
 
-    SwitchRow("Pause before distracting apps", settings.nudges) { on ->
+    SwitchRow(
+        "Pause before distracting apps",
+        settings.nudges,
+        subtitle = "Opening an app you mark as distracting shows a short pause with your time in it today. " +
+            "Then go back, or open it anyway.",
+    ) { on ->
         vm.setNudges(on)
         // Today's time needs Usage access; take the user straight to the switch.
         if (on && !grants.usage) vm.usageRepository.openAccessSettings()
     }
-    Hint("Opening an app you mark as distracting shows a short pause with your time in it today. Then go back, or open it anyway.")
     if (settings.nudges && !grants.usage) {
         GrantRow("Needs Usage access to show today's time. The pause still works without it.", "Open") {
             vm.usageRepository.openAccessSettings()
@@ -49,12 +52,12 @@ fun ScreenTimePage(vm: HomeViewModel, settings: HomeSettings) {
     }
     SliderRow("Pause length", settings.nudgeSeconds, HomeSettings.NUDGE_SECONDS, suffix = " s") { vm.setNudgeSeconds(it) }
 
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     SectionTitle("Distracting apps")
     val marked = all.filter { it.key in settings.distracting }
     if (marked.isEmpty()) Hint("None yet. Choose them here, or long press any app and pick Mark as distracting.")
     marked.forEach { app ->
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.bubble(), verticalAlignment = Alignment.CenterVertically) {
             Text(app.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = { vm.setDistracting(app, false) }) { Text("Remove") }
         }

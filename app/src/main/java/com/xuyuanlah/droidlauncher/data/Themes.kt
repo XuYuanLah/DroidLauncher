@@ -14,6 +14,7 @@ object ThemeLogic {
         clockText = theme.clockText,
         infoText = theme.infoText,
         labelText = theme.labelText,
+        lyricsText = theme.lyricsText,
         themeMode = theme.themeMode,
         textColor = theme.textColor,
         accentColor = theme.accentColor,

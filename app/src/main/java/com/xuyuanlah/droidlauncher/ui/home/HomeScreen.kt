@@ -1,14 +1,14 @@
 package com.xuyuanlah.droidlauncher.ui.home
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.provider.AlarmClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,67 +20,127 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.data.AppListLogic
+import com.xuyuanlah.droidlauncher.data.EventInfo
+import com.xuyuanlah.droidlauncher.data.Folder
+import com.xuyuanlah.droidlauncher.data.FolderLogic
+import com.xuyuanlah.droidlauncher.data.Gesture
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
-import com.xuyuanlah.droidlauncher.ui.theme.DroidLauncherTheme
-import kotlinx.coroutines.delay
-import java.time.LocalDateTime
-import java.time.format.DateTimeFormatter
-import java.time.temporal.ChronoUnit
+import com.xuyuanlah.droidlauncher.data.InfoLines
+import com.xuyuanlah.droidlauncher.data.NotificationInfo
+import com.xuyuanlah.droidlauncher.data.RailSide
+import com.xuyuanlah.droidlauncher.ui.theme.LocalLook
+import kotlin.math.abs
+
+
+/** One row of the list area: an app or a folder. [key] is unique across both. */
+sealed interface HomeItem {
+    val key: String
+
+    data class AppItem(val app: AppEntry) : HomeItem {
+        override val key: String get() = app.key
+    }
+
+    data class FolderItem(val folder: Folder, val apps: List<AppEntry>) : HomeItem {
+        override val key: String get() = FolderLogic.favoriteKey(folder.id)
+    }
+}
 
 /**
- * The single home screen: info lines on top, then either the favorites or the full A-Z list,
- * with the letter rail on the right edge. The list swaps in place; there is no separate drawer.
+ * The single home screen: info lines on top, then the favorites, the full A-Z list or search
+ * results, with the letter rail on the right edge. The list swaps in place; there is no separate drawer.
  */
 @Composable
 fun HomeScreen(
     apps: List<AppEntry>,
+    /** Every app including hidden ones; search and folders use it. */
+    searchableApps: List<AppEntry>,
+    folderActions: FolderActions,
     settings: HomeSettings,
     info: InfoLines,
     mode: ListMode,
+    query: String,
+    actions: AppActions,
+    onGesture: (Gesture) -> Unit,
+    backgroundImage: Bitmap?,
+    showWelcome: Boolean,
+    isDefaultHome: Boolean,
+    onRequestDefaultHome: () -> Unit,
+    onDismissWelcome: () -> Unit,
     onModeChange: (ListMode) -> Unit,
-    loadIcon: suspend (AppEntry) -> ImageBitmap?,
-    isMainProfile: (AppEntry) -> Boolean,
-    onLaunch: (AppEntry) -> Unit,
-    onToggleFavorite: (AppEntry) -> Unit,
-    onAppInfo: (AppEntry) -> Unit,
+    onQueryChange: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenWeather: () -> Unit,
+    onOpenEvent: (EventInfo) -> Unit,
+    onOpenNotification: (NotificationInfo) -> Unit,
+    onDismissNotification: (NotificationInfo) -> Unit,
+    musicControls: MusicControls,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val look = LocalLook.current
+    val style = look.style
     val listState = rememberLazyListState()
     var railSelection by remember { mutableStateOf<Char?>(null) }
 
-    val byKey = remember(apps) { apps.associateBy { it.key } }
-    val favorites = remember(settings.favorites, byKey) { settings.favorites.mapNotNull { byKey[it] } }
+    val byKey = remember(searchableApps) { searchableApps.associateBy { it.key } }
+    val folderItems = remember(settings.folders, byKey) {
+        settings.folders.map { f -> HomeItem.FolderItem(f, f.apps.mapNotNull { byKey[it] }) }
+    }
+    val favorites = remember(settings.favorites, byKey, folderItems, style.favoriteSlots) {
+        settings.favorites.mapNotNull { key ->
+            FolderLogic.idFromFavorite(key)?.let { id -> folderItems.firstOrNull { it.folder.id == id } }
+                ?: byKey[key]?.let { HomeItem.AppItem(it) }
+        }.take(style.favoriteSlots)
+    }
+    // Folders sit above the A-Z apps; the rail's letter jumps skip past them.
+    val allItems = remember(apps, folderItems) { folderItems + apps.map { HomeItem.AppItem(it) } }
     val sections = remember(apps) { apps.map { AppListLogic.sectionOf(it.label) } }
-    val shown = if (mode == ListMode.AllApps) apps else favorites
-    val canAddFavorite = settings.favorites.size < AppListLogic.MAX_FAVORITES
+    // Search covers hidden apps too: hiding only keeps an app out of the A-Z list.
+    val results = remember(searchableApps, query) {
+        AppListLogic.search(searchableApps, query) { it.label }.map { HomeItem.AppItem(it) }
+    }
+    val shown: List<HomeItem> = when (mode) {
+        ListMode.Favorites -> favorites
+        ListMode.AllApps -> allItems
+        ListMode.Search -> results
+    }
+    val canAddFavorite = settings.favorites.size < style.favoriteSlots
 
-    BackHandler(enabled = mode == ListMode.AllApps) { onModeChange(ListMode.Favorites) }
+    BackHandler(enabled = mode != ListMode.Favorites) { onModeChange(ListMode.Favorites) }
     LaunchedEffect(mode) {
-        if (mode == ListMode.Favorites) {
+        if (mode != ListMode.AllApps) {
             railSelection = null
             listState.scrollToItem(0)
         }
@@ -89,134 +149,230 @@ fun HomeScreen(
     LaunchedEffect(railSelection, mode, sections) {
         val letter = railSelection ?: return@LaunchedEffect
         if (mode != ListMode.AllApps || letter == FAVORITES_SYMBOL) return@LaunchedEffect
-        AppListLogic.indexForLetter(sections, letter)?.let { listState.scrollToItem(it) }
+        // Works for A-Z and most-used order alike: jump to the first app under that letter or the next one.
+        AppListLogic.indexForLetterAnyOrder(sections, letter)?.let { listState.scrollToItem(it + folderItems.size) }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .scrim()
-            // Long press on empty space opens settings, as on most launchers.
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {},
-                onLongClick = onOpenSettings,
-            )
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-    ) {
-        Row(Modifier.fillMaxSize()) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(start = 28.dp, end = 8.dp, top = 48.dp),
-            ) {
-                InfoHeader(
-                    settings = settings,
-                    info = info,
-                    onClockClick = {
-                        runCatching { context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
-                    },
-                )
-                Spacer(Modifier.height(32.dp))
+    // Swipes only count on the calm home view; in the lists they scroll.
+    val swipesActive = mode == ListMode.Favorites
+    val thresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
+    val currentOnGesture by rememberUpdatedState(onGesture)
+    val currentSwipesActive by rememberUpdatedState(swipesActive)
+    val overscroll = remember { SwipeTracker(thresholdPx) }
+    // Drags the favorites list could not use (it is short) arrive here, so a swipe over the list works too.
+    val nestedSwipe = remember(overscroll) {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (currentSwipesActive && source == NestedScrollSource.UserInput) {
+                    overscroll.add(0f, available.y, currentOnGesture)
+                }
+                return Offset.Zero
+            }
 
-                val showList = mode == ListMode.AllApps || HomeElement.Favorites in settings.visible
-                if (showList) {
-                    if (shown.isEmpty() && mode == ListMode.Favorites) {
-                        Text(
-                            text = "Touch the letters on the right, then long press an app to add it here.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.6f),
-                        )
-                    }
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f)) {
-                        items(shown, key = { it.key }) { app ->
-                            AppRow(
-                                app = app,
-                                isFavorite = app.key in settings.favorites,
-                                canAddFavorite = canAddFavorite,
-                                isMainProfile = isMainProfile(app),
-                                loadIcon = loadIcon,
-                                onLaunch = { onLaunch(app) },
-                                onToggleFavorite = { onToggleFavorite(app) },
-                                onAppInfo = { onAppInfo(app) },
-                            )
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                overscroll.reset()
+                return Velocity.Zero
+            }
+        }
+    }
+
+    Box(modifier.fillMaxSize()) {
+        HomeBackground(backgroundImage)
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                // Long press on empty space opens settings, as on most launchers.
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                    onDoubleClick = { if (swipesActive) onGesture(Gesture.DoubleTap) },
+                    onLongClick = onOpenSettings,
+                )
+                .pointerInput(Unit) {
+                    detectDragGestures(
+                        onDragEnd = { overscroll.reset() },
+                        onDragCancel = { overscroll.reset() },
+                    ) { change, dragAmount ->
+                        if (currentSwipesActive) {
+                            change.consume()
+                            overscroll.add(dragAmount.x, dragAmount.y, currentOnGesture)
                         }
                     }
                 }
+                .nestedScroll(nestedSwipe)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
+            val top = if (mode == ListMode.Search) 16.dp else maxHeight * (style.verticalPosition / 100f)
+            val rail = @Composable {
+                AzRail(
+                    selected = railSelection ?: if (mode == ListMode.Favorites) FAVORITES_SYMBOL else null,
+                    onSymbol = { symbol ->
+                        railSelection = symbol
+                        onModeChange(if (symbol == FAVORITES_SYMBOL) ListMode.Favorites else ListMode.AllApps)
+                    },
+                    onSettings = onOpenSettings,
+                    showLetters = style.railAlwaysVisible || mode == ListMode.AllApps,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
             }
-            AzRail(
-                selected = railSelection ?: if (mode == ListMode.Favorites) FAVORITES_SYMBOL else null,
-                onSymbol = { symbol ->
-                    railSelection = symbol
-                    onModeChange(if (symbol == FAVORITES_SYMBOL) ListMode.Favorites else ListMode.AllApps)
-                },
-                modifier = Modifier.padding(end = 4.dp),
-            )
+            Row(Modifier.fillMaxSize()) {
+                if (style.railSide == RailSide.Left) rail()
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(
+                            start = if (style.railSide == RailSide.Left) 12.dp else 28.dp,
+                            end = if (style.railSide == RailSide.Left) 28.dp else 12.dp,
+                            top = top,
+                        ),
+                    horizontalAlignment = style.align.toHorizontal(),
+                ) {
+                    if (mode != ListMode.Search) {
+                        InfoHeader(
+                            settings = settings,
+                            info = info,
+                            onClockClick = {
+                                runCatching { context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
+                            },
+                            onWeatherClick = onOpenWeather,
+                            onEventClick = onOpenEvent,
+                            onNotificationClick = onOpenNotification,
+                            onNotificationDismiss = onDismissNotification,
+                        )
+                        Spacer(Modifier.height(32.dp))
+                    } else {
+                        SearchField(
+                            query = query,
+                            onQueryChange = onQueryChange,
+                            onGo = { results.firstOrNull()?.let { actions.launch(it.app) } },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+
+                    val showList = mode != ListMode.Favorites || HomeElement.Favorites in settings.visible
+                    if (showList) {
+                        if (shown.isEmpty() && mode == ListMode.Favorites) {
+                            Text(
+                                text = "Touch the letters on the right, then long press an app to add it here. " +
+                                    "Swipe up to search.",
+                                style = look.info.copy(color = look.dimText, textAlign = style.align.toTextAlign()),
+                            )
+                        }
+                        if (shown.isEmpty() && mode == ListMode.Search && query.isNotBlank()) {
+                            Text("No apps match.", style = look.info.copy(color = look.dimText))
+                        }
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
+                                // Rows fade and slide into place when the list changes (favorites added, sort, search).
+                                val rowModifier = Modifier.animateItem()
+                                when (item) {
+                                    is HomeItem.AppItem -> AppRow(
+                                        modifier = rowModifier,
+                                        app = item.app,
+                                        actions = actions,
+                                        isFavorite = item.key in settings.favorites,
+                                        canAddFavorite = canAddFavorite,
+                                        favoriteIndex = if (mode == ListMode.Favorites) index else null,
+                                        favoriteCount = favorites.size,
+                                        showIcon = mode != ListMode.Favorites || style.favoriteIcons,
+                                        showLabel = mode != ListMode.Favorites || style.favoriteLabels,
+                                        folders = settings.folders,
+                                    )
+                                    is HomeItem.FolderItem -> FolderRow(
+                                        modifier = rowModifier,
+                                        folder = item.folder,
+                                        apps = item.apps,
+                                        actions = actions,
+                                        folderActions = folderActions,
+                                        isFavorite = item.key in settings.favorites,
+                                        canAddFavorite = canAddFavorite,
+                                        allFolders = settings.folders,
+                                        showLabel = mode != ListMode.Favorites || style.favoriteLabels,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+                if (style.railSide == RailSide.Right) rail()
+            }
         }
     }
 }
 
-/** A light scrim so white text stays readable on bright wallpapers. Becomes a setting with the background options. */
-private fun Modifier.scrim(): Modifier = background(Color.Black.copy(alpha = 0.25f))
+/** Adds up drag distance and fires one swipe per gesture once either axis passes [thresholdPx]. */
+private class SwipeTracker(private val thresholdPx: Float) {
+    private var totalX = 0f
+    private var totalY = 0f
+    private var fired = false
 
-@Composable
-private fun InfoHeader(settings: HomeSettings, info: InfoLines, onClockClick: () -> Unit) {
-    val now by produceState(LocalDateTime.now()) {
-        while (true) {
-            val current = LocalDateTime.now()
-            value = current
-            val nextMinute = current.truncatedTo(ChronoUnit.MINUTES).plusMinutes(1)
-            delay(ChronoUnit.MILLIS.between(current, nextMinute).coerceAtLeast(1))
+    fun add(dx: Float, dy: Float, onGesture: (Gesture) -> Unit) {
+        if (fired) return
+        totalX += dx
+        totalY += dy
+        val gesture = when {
+            abs(totalY) >= abs(totalX) && totalY < -thresholdPx -> Gesture.SwipeUp
+            abs(totalY) >= abs(totalX) && totalY > thresholdPx -> Gesture.SwipeDown
+            abs(totalX) > abs(totalY) && totalX < -thresholdPx -> Gesture.SwipeLeft
+            abs(totalX) > abs(totalY) && totalX > thresholdPx -> Gesture.SwipeRight
+            else -> return
         }
+        fired = true
+        onGesture(gesture)
     }
-    val visible = settings.visible
-    val dim = Color.White.copy(alpha = 0.75f)
 
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (HomeElement.Clock in visible) {
-            Text(
-                text = now.format(DateTimeFormatter.ofPattern(if (settings.use24Hour) "HH:mm" else "h:mm")),
-                fontSize = 72.sp,
-                fontWeight = FontWeight.Light,
-                modifier = Modifier.clickable(onClick = onClockClick),
-            )
-        }
-
-        val dateText = if (HomeElement.Date in visible) now.format(DateTimeFormatter.ofPattern("EEE, d MMM")) else null
-        val weatherText = info.weather?.takeIf { HomeElement.Weather in visible }
-            ?.let { "${it.condition} ${it.temperature}" }
-        val dateLine = listOfNotNull(dateText, weatherText).joinToString("  ·  ")
-        if (dateLine.isNotEmpty()) {
-            Text(dateLine, style = MaterialTheme.typography.titleMedium, color = dim)
-        }
-
-        info.nextEvent?.takeIf { HomeElement.NextEvent in visible }?.let {
-            Text("${it.title}  ·  ${it.time}", style = MaterialTheme.typography.titleMedium, color = dim)
-        }
-
-        info.notification?.takeIf { HomeElement.Notification in visible }?.let {
-            Column(Modifier.padding(top = 12.dp)) {
-                Text("${it.app}  ·  ${it.age}", style = MaterialTheme.typography.labelMedium, color = dim)
-                Text(it.sender, style = MaterialTheme.typography.bodyLarge)
-                Text(it.text, style = MaterialTheme.typography.bodyMedium, color = dim, maxLines = 1)
-            }
-        }
+    fun reset() {
+        totalX = 0f
+        totalY = 0f
+        fired = false
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFF20262C, widthDp = 400, heightDp = 860)
+/** First-run card: how to reach settings and search, and the offer to become the default home app. */
 @Composable
-private fun HomeScreenPreview() {
-    DroidLauncherTheme {
-        InfoHeader(
-            settings = HomeSettings(),
-            info = InfoLines(
-                weather = WeatherInfo("28°", "Sunny"),
-                nextEvent = EventInfo("Movie night", "22:30"),
-                notification = NotificationInfo("Signal", "1h", "Alex", "See you there"),
-            ),
-            onClockClick = {},
+private fun Welcome(isDefaultHome: Boolean, onRequestDefaultHome: () -> Unit, onDismiss: () -> Unit) {
+    val look = LocalLook.current
+    Column(Modifier.fillMaxWidth()) {
+        Text("Welcome to DroidLauncher", style = look.info)
+        Text(
+            "Long press empty space for settings. Swipe up to search. Touch the letters to see every app.",
+            style = look.info.copy(color = look.dimText, fontSize = look.info.fontSize * 0.9f),
         )
+        Row {
+            if (!isDefaultHome) {
+                TextButton(onClick = onRequestDefaultHome) { Text("Make it my home app", color = look.accent) }
+            }
+            TextButton(onClick = onDismiss) { Text("Got it", color = look.accent) }
+        }
     }
+}
+
+@Composable
+private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGo: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+    val look = LocalLook.current
+    TextField(
+        value = query,
+        onValueChange = onQueryChange,
+        textStyle = look.label,
+        placeholder = { Text("Search apps", style = look.label.copy(color = look.dimText)) },
+        singleLine = true,
+        trailingIcon = if (query.isNotEmpty()) {
+            { TextButton(onClick = { onQueryChange("") }) { Text("Clear", color = look.accent) } }
+        } else {
+            null
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
+        keyboardActions = KeyboardActions(onGo = { onGo() }),
+        colors = TextFieldDefaults.colors(
+            focusedContainerColor = Color.Transparent,
+            unfocusedContainerColor = Color.Transparent,
+            cursorColor = look.accent,
+            focusedIndicatorColor = look.accent,
+            unfocusedIndicatorColor = look.dimText,
+        ),
+        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+    )
 }

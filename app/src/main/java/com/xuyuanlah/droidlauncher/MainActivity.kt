@@ -2,25 +2,41 @@ package com.xuyuanlah.droidlauncher
 
 import android.app.role.RoleManager
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xuyuanlah.droidlauncher.data.AppEntry
+import com.xuyuanlah.droidlauncher.ui.home.AppActions
+import com.xuyuanlah.droidlauncher.ui.home.FolderActions
 import com.xuyuanlah.droidlauncher.ui.home.HomeScreen
 import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
 import com.xuyuanlah.droidlauncher.ui.home.ListMode
+import com.xuyuanlah.droidlauncher.ui.home.MusicControls
 import com.xuyuanlah.droidlauncher.ui.settings.SettingsScreen
 import com.xuyuanlah.droidlauncher.ui.theme.DroidLauncherTheme
+import com.xuyuanlah.droidlauncher.ui.theme.rememberLook
 
 class MainActivity : ComponentActivity() {
 
@@ -36,36 +52,124 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         setContent {
-            DroidLauncherTheme {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            val fontsVersion by viewModel.fontsVersion.collectAsStateWithLifecycle()
+            val look = rememberLook(settings.style, viewModel.fontRepository, fontsVersion)
+
+            // Status and navigation bar icons follow the theme: light icons on dark, dark on light.
+            LaunchedEffect(look.dark) {
+                val bars = if (look.dark) {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = bars, navigationBarStyle = bars)
+            }
+
+            DroidLauncherTheme(look) {
                 val apps by viewModel.apps.collectAsStateWithLifecycle()
-                val settings by viewModel.settings.collectAsStateWithLifecycle()
                 val info by viewModel.info.collectAsStateWithLifecycle()
                 val mode by viewModel.mode.collectAsStateWithLifecycle()
+                val query by viewModel.query.collectAsStateWithLifecycle()
+                val backgroundImage by viewModel.backgroundImage.collectAsStateWithLifecycle()
                 var showSettings by rememberSaveable { mutableStateOf(false) }
-                val iconPx = with(LocalDensity.current) { 32.dp.roundToPx() }
+                val iconVersion by viewModel.iconVersion.collectAsStateWithLifecycle()
+                val style = settings.style
+                val iconPx = with(LocalDensity.current) { style.iconSize.dp.roundToPx() }
+                val tint = look.text.toArgb()
+                var iconTarget by remember { mutableStateOf<AppEntry?>(null) }
+                val pickIcon = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                    val app = iconTarget
+                    if (uri != null && app != null) viewModel.setCustomIcon(app, uri)
+                    iconTarget = null
+                }
+                val actions = remember(iconPx, style.iconStyle, style.iconPack, tint, iconVersion) {
+                    AppActions(
+                        loadIcon = { app ->
+                            viewModel.appRepository.icons.icon(app, iconPx, style.iconStyle, tint, style.iconPack)
+                                ?.asImageBitmap()
+                        },
+                        isMainProfile = viewModel.appRepository::isMainProfile,
+                        launch = viewModel::launch,
+                        toggleFavorite = viewModel::toggleFavorite,
+                        moveFavorite = viewModel::moveFavorite,
+                        rename = viewModel::rename,
+                        hide = { viewModel.setHidden(it, true) },
+                        unhide = { viewModel.setHidden(it, false) },
+                        isHidden = { it.key in viewModel.settings.value.hidden },
+                        appInfo = viewModel.appRepository::openAppInfo,
+                        changeIcon = { app ->
+                            iconTarget = app
+                            pickIcon.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        resetIcon = viewModel::resetIcon,
+                        hasCustomIcon = viewModel.appRepository.icons::hasCustom,
+                        addToFolder = { app, id -> viewModel.setInFolder(id, app, true) },
+                        newFolderWith = { app, name -> viewModel.createFolder(name, app) },
+                        removeFromFolder = { app, id -> viewModel.setInFolder(id, app, false) },
+                    )
+                }
+
+                val searchableApps by viewModel.searchableApps.collectAsStateWithLifecycle()
+                val folderActions = remember {
+                    FolderActions(
+                        toggleFavorite = { viewModel.toggleFolderFavorite(it.id) },
+                        rename = { folder, name -> viewModel.renameFolder(folder.id, name) },
+                        delete = { viewModel.deleteFolder(it.id) },
+                    )
+                }
+                val musicControls = remember {
+                    MusicControls(
+                        onPlayPause = viewModel::musicPlayPause,
+                        onNext = viewModel::musicNext,
+                        onPrevious = viewModel::musicPrevious,
+                        onOpen = viewModel::openPlayer,
+                    )
+                }
+
+                // Status bar hidden on the home screen when the theme asks; settings always shows it.
+                val hideBar = style.hideStatusBar && !showSettings
+                LaunchedEffect(hideBar) {
+                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    if (hideBar) {
+                        controller.hide(WindowInsetsCompat.Type.statusBars())
+                    } else {
+                        controller.show(WindowInsetsCompat.Type.statusBars())
+                    }
+                }
 
                 if (showSettings) {
                     SettingsScreen(
-                        settings = settings,
+                        vm = viewModel,
                         isDefaultHome = isDefaultHome,
-                        onSetVisible = viewModel::setVisible,
-                        onSetUse24Hour = viewModel::setUse24Hour,
                         onRequestDefaultHome = ::requestDefaultHome,
                         onClose = { showSettings = false },
                     )
                 } else {
                     HomeScreen(
                         apps = apps,
+                        searchableApps = searchableApps,
+                        folderActions = folderActions,
                         settings = settings,
                         info = info,
                         mode = mode,
+                        query = query,
+                        actions = actions,
+                        onGesture = { gesture -> if (viewModel.runGesture(gesture)) showSettings = true },
+                        backgroundImage = backgroundImage,
+                        showWelcome = !settings.onboarded,
+                        isDefaultHome = isDefaultHome,
+                        onRequestDefaultHome = ::requestDefaultHome,
+                        onDismissWelcome = viewModel::dismissWelcome,
                         onModeChange = viewModel::setMode,
-                        loadIcon = { app -> viewModel.appRepository.icon(app, iconPx)?.asImageBitmap() },
-                        isMainProfile = viewModel.appRepository::isMainProfile,
-                        onLaunch = viewModel::launch,
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onAppInfo = viewModel.appRepository::openAppInfo,
+                        onQueryChange = viewModel::setQuery,
                         onOpenSettings = { showSettings = true },
+                        onOpenWeather = viewModel::openWeather,
+                        onOpenEvent = viewModel::openEvent,
+                        onOpenNotification = viewModel::openNotification,
+                        onDismissNotification = viewModel::dismissNotification,
+                        musicControls = musicControls,
                     )
                 }
             }
@@ -75,6 +179,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshDefaultHome()
+        viewModel.refresh()
     }
 
     /** Pressing Home while already on the home screen returns to the favorites. */
@@ -92,7 +197,7 @@ class MainActivity : ComponentActivity() {
             requestHomeRole.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_HOME))
         } else {
             // Role dialog unavailable or already declined twice: fall back to the system picker.
-            startActivity(Intent(android.provider.Settings.ACTION_HOME_SETTINGS))
+            startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
         }
     }
 }

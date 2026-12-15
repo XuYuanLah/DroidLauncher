@@ -40,4 +40,51 @@ class AppListLogicTest {
         assertEquals(nine - "app3", AppListLogic.toggleFavorite(nine, "app3"))
         assertEquals(listOf("a", "b"), AppListLogic.toggleFavorite(listOf("a"), "b"))
     }
+
+    @Test
+    fun moveFavorite_clampsToEnds() {
+        val favs = listOf("a", "b", "c")
+        assertEquals(listOf("b", "a", "c"), AppListLogic.moveFavorite(favs, "b", -1))
+        assertEquals(listOf("a", "c", "b"), AppListLogic.moveFavorite(favs, "b", 1))
+        assertEquals(favs, AppListLogic.moveFavorite(favs, "a", -1))
+        assertEquals(favs, AppListLogic.moveFavorite(favs, "zz", 1))
+    }
+
+    @Test
+    fun search_ranksPrefixThenWordThenContains() {
+        val apps = listOf("Calendar", "Google Calendar", "Recall", "Camera", "Éclair")
+        assertEquals(listOf("Calendar", "Google Calendar", "Recall"), AppListLogic.search(apps, "cal") { it })
+        assertEquals(listOf("Éclair"), AppListLogic.search(apps, "ecl") { it })
+        assertEquals(apps, AppListLogic.search(apps, "  ") { it })
+    }
+
+    @Test
+    fun renames_roundTrip() {
+        val renames = mapOf("a/b#0" to "Mail", "c/d#10" to "Work chat")
+        assertEquals(renames, AppListLogic.decodeRenames(AppListLogic.encodeRenames(renames)))
+        assertEquals(emptyMap<String, String>(), AppListLogic.decodeRenames(null))
+        assertEquals("Two lines", AppListLogic.cleanLabel(" Two\nlines "))
+        assertNull(AppListLogic.cleanLabel("  \t "))
+    }
+
+    @Test
+    fun sortedByUse_keepsAlphabeticalTies() {
+        val apps = listOf("Camera", "Gmail", "Maps", "Notion")
+        val counts = mapOf("Maps" to 5, "Gmail" to 5, "Notion" to 1)
+        assertEquals(listOf("Gmail", "Maps", "Notion", "Camera"), AppListLogic.sortedByUse(apps, counts) { it })
+    }
+
+    @Test
+    fun indexForLetterAnyOrder_findsFirstMatch() {
+        val sections = listOf('M', 'G', 'C', 'G')
+        assertEquals(1, AppListLogic.indexForLetterAnyOrder(sections, 'G'))
+        assertEquals(0, AppListLogic.indexForLetterAnyOrder(sections, 'H'))
+        assertNull(AppListLogic.indexForLetterAnyOrder(sections, 'N'))
+    }
+
+    @Test
+    fun counts_roundTrip() {
+        val counts = mapOf("a/b#0" to 3, "c/d#0" to 12)
+        assertEquals(counts, AppListLogic.decodeCounts(AppListLogic.encodeCounts(counts)))
+    }
 }

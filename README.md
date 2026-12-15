@@ -8,17 +8,53 @@ Scope and decisions live in the project's scope doc.
 First skeleton:
 
 - Registers as a home app (`HOME` intent filter) and offers to become the default through `RoleManager`.
-- Home screen with a large clock (tap opens alarms) and the date. Weather, next event and the
-  notification preview have slots but no data sources yet, so they stay hidden.
+- Home screen with a large clock (tap opens alarms) and the date.
+- Weather: condition symbol and temperature from Open-Meteo (no key, the launcher's only network
+  request), refreshed every 30 minutes while the line is on. Uses approximate location rounded
+  to about 1 km, or a fixed city searched in settings. °C or °F.
+- Next event: the next timed event left today from the system calendar (tap opens it). Needs
+  calendar access, asked for when the line is turned on in settings.
+- Notification preview: the single most recent notification (app, age, sender, first line), from
+  the apps you allow in settings.
+  Tap opens it, swipe sideways dismisses it. Needs Notification access, opened from settings.
+  On a sideloaded install Android may first ask you to "Allow restricted settings" in App info.
 - Up to 9 favorite apps, added and removed by long press.
 - A–Z rail on the right edge: touching it swaps the favorites for the full app list in place,
-  dragging jumps between letters with a haptic tick, and the star returns to favorites.
+  dragging jumps between letters with a haptic tick, and the star returns to favorites. The gear
+  under # opens settings when you lift your finger on it.
 - Long press on an app: add or remove favorite, app info, uninstall.
-- Long press on empty space opens settings: show or hide each home element, 12 or 24 hour clock.
+- Long press on an app: favorite, move up or down (favorites), rename, hide, app info, uninstall.
+- Music controls (off by default): song and artist with previous, play/pause and next; tap the
+  title to open the player. Uses the same Notification access as the preview.
+- Folders: long press an app, Add to folder. Folders sit at the top of the A-Z list, open as a
+  popup, and can be added to favorites. Manage them in Settings, Folders.
+- Hidden apps leave the A-Z list but still come up in search, and open from Settings, Hidden apps.
+- Swipe up opens app search (accent-insensitive, Enter launches the top match); swipe down opens
+  the notification shade; double tap locks once the accessibility service is on.
+- Themes (first entry in settings): create a theme step by step (wallpaper, app icons including
+  per-app icons from any installed pack or a photo, clock preset, font, colors, global settings
+  like hiding the status bar and dimming), save it with a name, and apply, edit, rename or delete
+  saved themes. Clock presets live in `data/ClockPresets.kt`; append one there to add more.
+- Long press on empty space opens settings, one page per section:
+  - Home screen: show, hide and reorder elements; left, center or right; distance from top; row spacing.
+  - Clock and date: 12 or 24 hour, seconds, single line or stacked, date format.
+  - Fonts: 3 system and 9 bundled fonts (SIL OFL, licenses in `assets/font_licenses.txt`), plus
+    your own .ttf or .otf files; separate font, size and weight for clock, info lines and labels.
+  - Colors and theme: light, dark or follow system; text and accent colors; accent from wallpaper.
+  - Background: system wallpaper, a picked image (blur, dim), a solid color or a gradient.
+  - Favorites and app list: 1 to 9 slots, labels and icons on or off, A-Z or most-used order, hidden apps.
+  - A-Z rail: left or right, letter size, haptics, always visible or only while touched.
+  - App icons: system, monochrome (each app's themed layer in the text color), an installed Nova or
+    ADW icon pack, or none; size and shape. Long press an app, Change icon, to use your own picture.
+  - Gestures: swipe up, down, left, right and double tap can each search, open the A-Z list, open
+    notifications, lock the screen, open settings, open an app, or do nothing. Locking uses the
+    optional "DroidLauncher gestures" accessibility service, which reads nothing on screen.
+  - Backup and restore: every setting saved to or restored from a text file you choose.
 
 ## Stack
 
-Kotlin, Jetpack Compose (Material 3), Preferences DataStore, Gradle version catalog.
+Kotlin, Jetpack Compose (Material 3), Preferences DataStore, Gradle version catalog. No other libraries:
+weather uses `HttpURLConnection` and `org.json`; the look is stored as `key=value` lines (`StyleCodec`).
 Minimum Android 15 (API 35), target Android 16 (API 36), package `com.xuyuanlah.droidlauncher`.
 
 ## Build
@@ -33,5 +69,5 @@ Needs JDK 17 or newer and the Android SDK (Android Studio sets this up).
 
 GitHub Actions builds every pull request and uploads the debug APK as a workflow artifact.
 
-After installing, press Home and pick DroidLauncher, or open it and long press empty space,
-then "Set DroidLauncher as the default home app".
+After installing, open DroidLauncher: a welcome card offers to make it your home app. You can also
+press Home and pick it, or long press empty space and use the button at the top of settings.

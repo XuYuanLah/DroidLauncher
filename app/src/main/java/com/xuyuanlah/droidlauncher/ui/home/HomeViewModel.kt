@@ -1,62 +1,446 @@
 package com.xuyuanlah.droidlauncher.ui.home
 
 import android.app.Application
+import android.app.SearchManager
+import android.graphics.Bitmap
+import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.xuyuanlah.droidlauncher.data.AppEntry
+import com.xuyuanlah.droidlauncher.data.AppListLogic
 import com.xuyuanlah.droidlauncher.data.AppRepository
+import com.xuyuanlah.droidlauncher.data.AppSort
+import com.xuyuanlah.droidlauncher.data.BackgroundKind
+import com.xuyuanlah.droidlauncher.data.BackgroundRepository
+import com.xuyuanlah.droidlauncher.data.CalendarRepository
+import com.xuyuanlah.droidlauncher.data.City
+import com.xuyuanlah.droidlauncher.data.EventInfo
+import com.xuyuanlah.droidlauncher.data.FolderLogic
+import com.xuyuanlah.droidlauncher.data.FontIds
+import com.xuyuanlah.droidlauncher.data.Gesture
+import com.xuyuanlah.droidlauncher.data.GestureActions
+import com.xuyuanlah.droidlauncher.data.FontRepository
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
+import com.xuyuanlah.droidlauncher.data.MusicInfo
+import com.xuyuanlah.droidlauncher.data.MusicRepository
+import com.xuyuanlah.droidlauncher.data.IconPack
+import com.xuyuanlah.droidlauncher.data.InfoLines
+import com.xuyuanlah.droidlauncher.data.NotificationInfo
+import com.xuyuanlah.droidlauncher.data.SavedTheme
 import com.xuyuanlah.droidlauncher.data.SettingsRepository
+import com.xuyuanlah.droidlauncher.data.Style
+import com.xuyuanlah.droidlauncher.data.TextSpec
+import com.xuyuanlah.droidlauncher.data.ThemeLogic
+import com.xuyuanlah.droidlauncher.data.WeatherInfo
+import com.xuyuanlah.droidlauncher.data.WeatherLogic
+import com.xuyuanlah.droidlauncher.data.WeatherRepository
+import com.xuyuanlah.droidlauncher.notifications.NotificationPreviewService
+import com.xuyuanlah.droidlauncher.system.LockService
+import com.xuyuanlah.droidlauncher.system.SystemActions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** What the list area under the info lines shows. */
-enum class ListMode { Favorites, AllApps }
+enum class ListMode { Favorites, AllApps, Search }
 
-/**
- * Info lines that come from other sources. Each is null until its source is built and the user turns it on,
- * and a null line is not drawn, so the home screen never shows placeholder data.
- */
-data class InfoLines(
-    val weather: WeatherInfo? = null,
-    val nextEvent: EventInfo? = null,
-    val notification: NotificationInfo? = null,
+/** Which runtime grants the info lines have, for the prompts in settings. */
+data class Grants(
+    val calendar: Boolean = false,
+    val notifications: Boolean = false,
+    val location: Boolean = false,
+    /** The accessibility service for lock and shade gestures is on. */
+    val gestures: Boolean = false,
 )
-
-data class WeatherInfo(val temperature: String, val condition: String)
-data class EventInfo(val title: String, val time: String)
-data class NotificationInfo(val app: String, val age: String, val sender: String, val text: String)
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     val appRepository = AppRepository(application)
     private val settingsRepository = SettingsRepository(application)
-
-    val apps: StateFlow<List<AppEntry>> = appRepository.apps()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val calendarRepository = CalendarRepository(application)
+    private val weatherRepository = WeatherRepository(application)
+    val fontRepository = FontRepository(application)
+    private val backgroundRepository = BackgroundRepository(application)
+    private val musicRepository = MusicRepository(application)
 
     val settings: StateFlow<HomeSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, HomeSettings())
 
-    // Weather (Open-Meteo), calendar (CalendarContract) and notification (NotificationListenerService)
-    // sources plug in here in follow-up PRs.
-    val info: StateFlow<InfoLines> = MutableStateFlow(InfoLines()).asStateFlow()
+    /** Every launchable app with the user's names applied, hidden ones included. */
+    private val allApps: StateFlow<List<AppEntry>> = combine(appRepository.apps(), settings) { raw, s ->
+        val named = raw.map { app -> s.renames[app.key]?.let { app.copy(label = it) } ?: app }
+        AppListLogic.sortedByLabel(named) { it.label }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The A-Z list: every app the user has not hidden. */
+    val apps: StateFlow<List<AppEntry>> = combine(allApps, settings) { all, s ->
+        val shown = all.filter { it.key !in s.hidden }
+        if (s.style.appSort == AppSort.MostUsed) AppListLogic.sortedByUse(shown, s.launchCounts) { it.key } else shown
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        // The notification listener runs in this process; keep its blocklist in step with settings.
+        viewModelScope.launch {
+            settings.map { it.notificationBlocked }.distinctUntilChanged().collect { NotificationPreviewService.setBlocked(it) }
+        }
+    }
+
+    /** Every app, hidden ones included: search still finds apps that are hidden from the A-Z list. */
+    val searchableApps: StateFlow<List<AppEntry>> = allApps
+
+    /** Hidden apps, for the list in settings where they can be opened or shown again. */
+    val hiddenApps: StateFlow<List<AppEntry>> = combine(allApps, settings) { all, s -> all.filter { it.key in s.hidden } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _fontsVersion = MutableStateFlow(0)
+
+    /** Changes whenever a font is imported or deleted, so text styles rebuild. */
+    val fontsVersion: StateFlow<Int> = _fontsVersion.asStateFlow()
+
+    private val _importedFonts = MutableStateFlow(fontRepository.imported())
+    val importedFonts: StateFlow<List<String>> = _importedFonts.asStateFlow()
+
+    private val backgroundVersion = MutableStateFlow(backgroundRepository.version())
+
+    /** The picked background image, loaded only while it is the chosen background. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val backgroundImage: StateFlow<Bitmap?> = combine(
+        settings.map { it.style.background == BackgroundKind.Image }.distinctUntilChanged(),
+        backgroundVersion,
+    ) { on, version -> on to version }
+        .flatMapLatest { (on, _) -> flow<Bitmap?> { emit(if (on) backgroundRepository.load() else null) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    private val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    private val _grants = MutableStateFlow(Grants())
+    val grants: StateFlow<Grants> = _grants.asStateFlow()
+
+    /** The calendar is read only while the next event line is turned on. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val nextEvent = settings
+        .map { HomeElement.NextEvent in it.visible }
+        .distinctUntilChanged()
+        .flatMapLatest { on -> if (on) calendarRepository.nextEvent(refreshes) else flowOf(null) }
+
+    private data class WeatherQuery(val city: City?, val fahrenheit: Boolean)
+
+    /**
+     * Weather is fetched only while its line is on: at start, every 30 minutes, and on resume
+     * when the last reading is older than that. A failed fetch keeps the last good reading.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val weather = settings
+        .map { s -> WeatherQuery(s.weatherCity, s.weatherFahrenheit).takeIf { HomeElement.Weather in s.visible } }
+        .distinctUntilChanged()
+        .flatMapLatest { query ->
+            if (query == null) {
+                flowOf<WeatherInfo?>(null)
+            } else {
+                flow<WeatherInfo?> {
+                    var last: WeatherInfo? = null
+                    var fetchedAt = 0L
+                    merge(ticks(WeatherLogic.MAX_AGE_MS), refreshes).collect {
+                        if (!WeatherLogic.isFresh(fetchedAt, System.currentTimeMillis())) {
+                            weatherRepository.current(query.city, query.fahrenheit)?.let {
+                                last = it
+                                fetchedAt = System.currentTimeMillis()
+                            }
+                            emit(last)
+                        }
+                    }
+                }
+            }
+        }
+
+    private fun ticks(periodMs: Long) = flow {
+        while (true) {
+            emit(Unit)
+            delay(periodMs)
+        }
+    }
+
+    /** Sessions are read only while the music line is on and Notification access is granted. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val music = combine(
+        settings.map { HomeElement.Music in it.visible }.distinctUntilChanged(),
+        grants.map { it.notifications }.distinctUntilChanged(),
+    ) { on, granted -> on && granted }
+        .distinctUntilChanged()
+        .flatMapLatest { active -> if (active) musicRepository.music() else flowOf<MusicInfo?>(null) }
+
+    val info: StateFlow<InfoLines> = combine(
+        nextEvent,
+        weather,
+        NotificationPreviewService.preview,
+        music,
+        settings,
+    ) { event, weather, note, track, s ->
+        InfoLines(
+            music = track,
+            weather = weather,
+            nextEvent = event,
+            notification = note?.takeIf { HomeElement.Notification in s.visible },
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InfoLines())
 
     private val _mode = MutableStateFlow(ListMode.Favorites)
     val mode: StateFlow<ListMode> = _mode.asStateFlow()
 
+    /** Call when the home screen comes back: permissions may have changed in system settings. */
+    fun refresh() {
+        val app = getApplication<Application>()
+        _grants.value = Grants(
+            calendar = calendarRepository.hasPermission(),
+            notifications = NotificationPreviewService.isAccessGranted(app),
+            location = weatherRepository.hasLocationPermission(),
+            gestures = LockService.isRunning,
+        )
+        refreshes.tryEmit(Unit)
+    }
+
     fun setMode(mode: ListMode) {
+        if (mode != ListMode.Search) _query.value = ""
         _mode.value = mode
+    }
+
+    fun setQuery(text: String) {
+        _query.value = text
     }
 
     fun launch(app: AppEntry) {
         appRepository.launch(app)
-        _mode.value = ListMode.Favorites
+        setMode(ListMode.Favorites)
+        viewModelScope.launch { settingsRepository.countLaunch(app.key) }
+    }
+
+    fun setNotificationBlocked(packageName: String, blocked: Boolean) {
+        viewModelScope.launch { settingsRepository.setNotificationBlocked(packageName, blocked) }
+    }
+
+    /** Creates a folder, optionally with [firstApp] in it, and returns its id. */
+    fun createFolder(name: String, firstApp: AppEntry? = null): String {
+        val id = FolderLogic.newId(settings.value.folders, System.currentTimeMillis())
+        viewModelScope.launch { settingsRepository.updateFolders { FolderLogic.create(it, id, name, firstApp?.key) } }
+        return id
+    }
+
+    fun renameFolder(id: String, name: String) {
+        viewModelScope.launch { settingsRepository.updateFolders { FolderLogic.rename(it, id, name) } }
+    }
+
+    fun deleteFolder(id: String) {
+        viewModelScope.launch { settingsRepository.deleteFolder(id) }
+    }
+
+    fun setInFolder(id: String, app: AppEntry, inside: Boolean) {
+        viewModelScope.launch { settingsRepository.updateFolders { FolderLogic.setApp(it, id, app.key, inside) } }
+    }
+
+    /** Puts a folder among the favorites, or takes it out. */
+    fun toggleFolderFavorite(id: String) {
+        viewModelScope.launch { settingsRepository.toggleFavorite(FolderLogic.favoriteKey(id)) }
+    }
+
+    // ---- Themes ----
+
+    /**
+     * Saves the current look as a theme named [name]; with [id] it overwrites that theme.
+     * The current background picture is kept with it. Returns the theme's id.
+     */
+    suspend fun saveTheme(name: String, id: String? = null): String {
+        val themeId = id ?: ThemeLogic.newId(settings.value.themes, System.currentTimeMillis())
+        backgroundRepository.saveForTheme(themeId)
+        settingsRepository.updateThemes { ThemeLogic.upsert(it, SavedTheme(themeId, ThemeLogic.clean(name), settings.value.style)) }
+        return themeId
+    }
+
+    /** Applies a saved theme's look (and picture) to the home screen. */
+    fun applyTheme(theme: SavedTheme) {
+        viewModelScope.launch {
+            if (backgroundRepository.restoreFromTheme(theme.id)) backgroundVersion.value = backgroundRepository.version()
+            settingsRepository.updateStyle { ThemeLogic.apply(it, theme.style) }
+        }
+    }
+
+    fun renameTheme(theme: SavedTheme, name: String) {
+        viewModelScope.launch {
+            settingsRepository.updateThemes { ThemeLogic.upsert(it, theme.copy(name = ThemeLogic.clean(name))) }
+        }
+    }
+
+    fun deleteTheme(theme: SavedTheme) {
+        viewModelScope.launch {
+            settingsRepository.updateThemes { list -> list.filterNot { it.id == theme.id } }
+            backgroundRepository.deleteForTheme(theme.id)
+        }
+    }
+
+    // ---- Icon packs, one icon at a time ----
+
+    suspend fun packIconNames(pack: String): List<String> = appRepository.icons.packIconNames(pack)
+
+    suspend fun packIcon(pack: String, name: String, sizePx: Int): Bitmap? = appRepository.icons.packIcon(pack, name, sizePx)
+
+    fun setIconFromPack(app: AppEntry, pack: String, name: String) {
+        viewModelScope.launch { if (appRepository.icons.setCustomFromPack(app, pack, name)) _iconVersion.value++ }
+    }
+
+    fun dismissWelcome() {
+        viewModelScope.launch { settingsRepository.setOnboarded() }
+    }
+
+    fun moveFavorite(app: AppEntry, delta: Int) {
+        viewModelScope.launch { settingsRepository.moveFavorite(app.key, delta) }
+    }
+
+    fun rename(app: AppEntry, label: String?) {
+        viewModelScope.launch { settingsRepository.setRename(app.key, label) }
+    }
+
+    fun setHidden(app: AppEntry, hidden: Boolean) {
+        viewModelScope.launch { settingsRepository.setHidden(app.key, hidden) }
+    }
+
+    /**
+     * Runs the action the user assigned to [gesture]. Returns true when the launcher's settings
+     * should open, which only the activity can do.
+     */
+    fun runGesture(gesture: Gesture): Boolean {
+        val action = settings.value.style.gestures[gesture] ?: GestureActions.NONE
+        GestureActions.appKey(action)?.let { key ->
+            apps.value.firstOrNull { it.key == key }?.let(::launch)
+            return false
+        }
+        when (action) {
+            GestureActions.SEARCH -> setMode(ListMode.Search)
+            GestureActions.ALL_APPS -> setMode(ListMode.AllApps)
+            GestureActions.NOTIFICATIONS -> expandNotifications()
+            GestureActions.LOCK -> if (!LockService.lock()) LockService.openSettings(getApplication())
+            GestureActions.SETTINGS -> return true
+        }
+        return false
+    }
+
+    /** Pulls down the notification shade, as a swipe down does on most launchers. */
+    fun expandNotifications() = SystemActions.expandNotifications(getApplication())
+
+    fun musicPlayPause() = musicRepository.playPause()
+
+    fun musicNext() = musicRepository.next()
+
+    fun musicPrevious() = musicRepository.previous()
+
+    fun openPlayer() = musicRepository.openPlayer()
+
+    fun openEvent(event: EventInfo) = calendarRepository.open(event)
+
+    fun openNotification(info: NotificationInfo) = NotificationPreviewService.open(getApplication(), info)
+
+    fun dismissNotification(info: NotificationInfo) = NotificationPreviewService.dismiss(info)
+
+    fun openWeather() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=weather"))
+        // A weather app that handles the generic forecast search wins over the browser when present.
+        val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, "weather")
+        val app = getApplication<Application>()
+        runCatching { app.startActivity(search.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { runCatching { app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    }
+
+    suspend fun searchCity(query: String): List<City> = weatherRepository.searchCity(query)
+
+    fun setWeatherCity(city: City?) {
+        viewModelScope.launch { settingsRepository.setWeatherCity(city) }
+    }
+
+    fun setWeatherFahrenheit(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setWeatherFahrenheit(value) }
+    }
+
+    fun updateStyle(change: (Style) -> Style) {
+        viewModelScope.launch { settingsRepository.updateStyle(change) }
+    }
+
+    /** Imports a picked font file and returns its id, or null when the file is not a font. */
+    suspend fun importFont(uri: Uri): String? {
+        val id = fontRepository.import(uri)
+        _importedFonts.value = fontRepository.imported()
+        _fontsVersion.value++
+        return id
+    }
+
+    /** Deletes an imported font; text that used it goes back to the system font. */
+    fun deleteFont(id: String) {
+        fontRepository.delete(id)
+        _importedFonts.value = fontRepository.imported()
+        _fontsVersion.value++
+        updateStyle { s ->
+            fun TextSpec.reset() = if (font == id) copy(font = FontIds.SANS) else this
+            s.copy(clockText = s.clockText.reset(), infoText = s.infoText.reset(), labelText = s.labelText.reset())
+        }
+    }
+
+    /** Stores a picked image and makes it the background. */
+    suspend fun setBackgroundImage(uri: Uri): Boolean {
+        val saved = backgroundRepository.save(uri)
+        if (saved) {
+            backgroundVersion.value = backgroundRepository.version()
+            settingsRepository.updateStyle { it.copy(background = BackgroundKind.Image) }
+        }
+        return saved
+    }
+
+    private val _iconVersion = MutableStateFlow(0)
+
+    /** Bumped when a custom icon is set or reset, so rows reload their icon. */
+    val iconVersion: StateFlow<Int> = _iconVersion.asStateFlow()
+
+    fun installedIconPacks(): List<IconPack> = appRepository.icons.installedPacks()
+
+    fun setCustomIcon(app: AppEntry, uri: Uri) {
+        viewModelScope.launch { if (appRepository.icons.setCustom(app, uri)) _iconVersion.value++ }
+    }
+
+    fun resetIcon(app: AppEntry) {
+        appRepository.icons.clearCustom(app)
+        _iconVersion.value++
+    }
+
+    /** Writes every setting to [uri] (a file the user created through the system picker). */
+    suspend fun backup(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val text = settingsRepository.export()
+        runCatching {
+            getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) }
+        }.getOrNull() != null
+    }
+
+    /** Replaces every setting with those in the backup at [uri]. */
+    suspend fun restore(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val text = runCatching {
+            getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+        }.getOrNull() ?: return@withContext false
+        settingsRepository.restore(text)
     }
 
     fun toggleFavorite(app: AppEntry) {
@@ -69,5 +453,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setUse24Hour(value: Boolean) {
         viewModelScope.launch { settingsRepository.setUse24Hour(value) }
+    }
+
+    fun setNotificationContent(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setNotificationContent(value) }
     }
 }

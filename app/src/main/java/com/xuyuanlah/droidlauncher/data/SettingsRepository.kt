@@ -32,6 +32,10 @@ data class HomeSettings(
     val weatherFahrenheit: Boolean = false,
     /** Fixed place for the weather line; null uses the phone's coarse location. */
     val weatherCity: City? = null,
+    /** App key to the label the user gave it. */
+    val renames: Map<String, String> = emptyMap(),
+    /** Keys of apps left out of the A-Z list and search. */
+    val hidden: Set<String> = emptySet(),
 )
 
 /**
@@ -44,6 +48,8 @@ class SettingsRepository(private val context: Context) {
     private val use24HourKey = booleanPreferencesKey("use_24_hour")
     private val favoritesKey = stringPreferencesKey("favorites")
     private val notificationContentKey = booleanPreferencesKey("notification_content")
+    private val renamesKey = stringPreferencesKey("renames")
+    private val hiddenKey = stringPreferencesKey("hidden")
     private val weatherFahrenheitKey = booleanPreferencesKey("weather_fahrenheit")
     private val cityNameKey = stringPreferencesKey("weather_city_name")
     private val cityLatKey = doublePreferencesKey("weather_city_lat")
@@ -53,7 +59,9 @@ class SettingsRepository(private val context: Context) {
         HomeSettings(
             visible = HomeElement.entries.filter { prefs[visibleKey(it)] ?: true }.toSet(),
             use24Hour = prefs[use24HourKey] ?: true,
-            favorites = prefs[favoritesKey]?.split(SEPARATOR)?.filter { it.isNotEmpty() } ?: emptyList(),
+            favorites = prefs[favoritesKey].splitKeys(),
+            renames = AppListLogic.decodeRenames(prefs[renamesKey]),
+            hidden = prefs[hiddenKey].splitKeys().toSet(),
             notificationContent = prefs[notificationContentKey] ?: true,
             weatherFahrenheit = prefs[weatherFahrenheitKey] ?: false,
             weatherCity = prefs[cityNameKey]?.let { name ->
@@ -96,10 +104,36 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun toggleFavorite(key: String) {
         context.dataStore.edit { prefs ->
-            val current = prefs[favoritesKey]?.split(SEPARATOR)?.filter { it.isNotEmpty() } ?: emptyList()
-            prefs[favoritesKey] = AppListLogic.toggleFavorite(current, key).joinToString(SEPARATOR)
+            prefs[favoritesKey] = AppListLogic.toggleFavorite(prefs[favoritesKey].splitKeys(), key).joinToString(SEPARATOR)
         }
     }
+
+    suspend fun moveFavorite(key: String, delta: Int) {
+        context.dataStore.edit { prefs ->
+            prefs[favoritesKey] = AppListLogic.moveFavorite(prefs[favoritesKey].splitKeys(), key, delta).joinToString(SEPARATOR)
+        }
+    }
+
+    /** Sets or, with a blank [label], clears the user's name for an app. */
+    suspend fun setRename(key: String, label: String?) {
+        context.dataStore.edit { prefs ->
+            val renames = AppListLogic.decodeRenames(prefs[renamesKey]).toMutableMap()
+            val clean = label?.let(AppListLogic::cleanLabel)
+            if (clean == null) renames.remove(key) else renames[key] = clean
+            prefs[renamesKey] = AppListLogic.encodeRenames(renames)
+        }
+    }
+
+    /** Hiding an app also takes it out of the favorites. */
+    suspend fun setHidden(key: String, hidden: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[hiddenKey].splitKeys()
+            prefs[hiddenKey] = (if (hidden) current + key else current - key).distinct().joinToString(SEPARATOR)
+            if (hidden) prefs[favoritesKey] = (prefs[favoritesKey].splitKeys() - key).joinToString(SEPARATOR)
+        }
+    }
+
+    private fun String?.splitKeys(): List<String> = this?.split(SEPARATOR)?.filter { it.isNotEmpty() } ?: emptyList()
 
     private companion object {
         // Keys hold '/', '.', '#' and digits, never a newline.

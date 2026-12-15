@@ -13,6 +13,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
@@ -21,6 +22,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.notifications.NotificationPreviewService
+import com.xuyuanlah.droidlauncher.ui.home.AppActions
+import com.xuyuanlah.droidlauncher.ui.home.HomeGestures
 import com.xuyuanlah.droidlauncher.ui.home.HomeScreen
 import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
 import com.xuyuanlah.droidlauncher.ui.home.ListMode
@@ -53,8 +56,28 @@ class MainActivity : ComponentActivity() {
                 val info by viewModel.info.collectAsStateWithLifecycle()
                 val mode by viewModel.mode.collectAsStateWithLifecycle()
                 val grants by viewModel.grants.collectAsStateWithLifecycle()
+                val query by viewModel.query.collectAsStateWithLifecycle()
+                val hiddenApps by viewModel.hiddenApps.collectAsStateWithLifecycle()
                 var showSettings by rememberSaveable { mutableStateOf(false) }
                 val iconPx = with(LocalDensity.current) { 32.dp.roundToPx() }
+                val actions = remember(iconPx) {
+                    AppActions(
+                        loadIcon = { app -> viewModel.appRepository.icon(app, iconPx)?.asImageBitmap() },
+                        isMainProfile = viewModel.appRepository::isMainProfile,
+                        launch = viewModel::launch,
+                        toggleFavorite = viewModel::toggleFavorite,
+                        moveFavorite = viewModel::moveFavorite,
+                        rename = viewModel::rename,
+                        hide = { viewModel.setHidden(it, true) },
+                        appInfo = viewModel.appRepository::openAppInfo,
+                    )
+                }
+                val gestures = remember {
+                    HomeGestures(
+                        onSwipeUp = { viewModel.setMode(ListMode.Search) },
+                        onSwipeDown = { viewModel.expandNotifications() },
+                    )
+                }
 
                 if (showSettings) {
                     SettingsScreen(
@@ -82,6 +105,8 @@ class MainActivity : ComponentActivity() {
                         onRequestLocation = ::requestLocationAccess,
                         onRequestCalendar = ::requestCalendarAccess,
                         onRequestNotifications = ::openNotificationAccess,
+                        hiddenApps = hiddenApps,
+                        onUnhide = { viewModel.setHidden(it, false) },
                         onRequestDefaultHome = ::requestDefaultHome,
                         onClose = { showSettings = false },
                     )
@@ -91,12 +116,11 @@ class MainActivity : ComponentActivity() {
                         settings = settings,
                         info = info,
                         mode = mode,
+                        query = query,
+                        actions = actions,
+                        gestures = gestures,
                         onModeChange = viewModel::setMode,
-                        loadIcon = { app -> viewModel.appRepository.icon(app, iconPx)?.asImageBitmap() },
-                        isMainProfile = viewModel.appRepository::isMainProfile,
-                        onLaunch = viewModel::launch,
-                        onToggleFavorite = viewModel::toggleFavorite,
-                        onAppInfo = viewModel.appRepository::openAppInfo,
+                        onQueryChange = viewModel::setQuery,
                         onOpenSettings = { showSettings = true },
                         onOpenWeather = viewModel::openWeather,
                         onOpenEvent = viewModel::openEvent,

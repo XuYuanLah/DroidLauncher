@@ -31,6 +31,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.data.City
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
@@ -51,6 +52,8 @@ fun SettingsScreen(
     onRequestLocation: () -> Unit,
     onRequestCalendar: () -> Unit,
     onRequestNotifications: () -> Unit,
+    hiddenApps: List<AppEntry>,
+    onUnhide: (AppEntry) -> Unit,
     onRequestDefaultHome: () -> Unit,
     onClose: () -> Unit,
 ) {
@@ -102,6 +105,16 @@ fun SettingsScreen(
             SectionTitle("Notification preview")
             SwitchRow("Show sender and message", settings.notificationContent, onSetNotificationContent)
             Hint("Off shows only the app name and time.")
+
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            SectionTitle("Hidden apps")
+            if (hiddenApps.isEmpty()) Hint("None. Long press an app and choose Hide to keep it out of the list and search.")
+            hiddenApps.forEach { app ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(app.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { onUnhide(app) }) { Text("Show") }
+                }
+            }
 
             HorizontalDivider(Modifier.padding(vertical = 12.dp))
             SectionTitle("Clock")

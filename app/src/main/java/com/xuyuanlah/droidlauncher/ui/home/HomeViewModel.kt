@@ -7,6 +7,7 @@ import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.xuyuanlah.droidlauncher.data.AppEntry
+import com.xuyuanlah.droidlauncher.data.AppListLogic
 import com.xuyuanlah.droidlauncher.data.AppRepository
 import com.xuyuanlah.droidlauncher.data.CalendarRepository
 import com.xuyuanlah.droidlauncher.data.City
@@ -20,6 +21,7 @@ import com.xuyuanlah.droidlauncher.data.WeatherInfo
 import com.xuyuanlah.droidlauncher.data.WeatherLogic
 import com.xuyuanlah.droidlauncher.data.WeatherRepository
 import com.xuyuanlah.droidlauncher.notifications.NotificationPreviewService
+import com.xuyuanlah.droidlauncher.system.SystemActions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -38,7 +40,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /** What the list area under the info lines shows. */
-enum class ListMode { Favorites, AllApps }
+enum class ListMode { Favorites, AllApps, Search }
 
 /** Which runtime grants the info lines have, for the prompts in settings. */
 data class Grants(val calendar: Boolean = false, val notifications: Boolean = false, val location: Boolean = false)
@@ -50,11 +52,25 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val calendarRepository = CalendarRepository(application)
     private val weatherRepository = WeatherRepository(application)
 
-    val apps: StateFlow<List<AppEntry>> = appRepository.apps()
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-
     val settings: StateFlow<HomeSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, HomeSettings())
+
+    /** Every launchable app with the user's names applied, hidden ones included. */
+    private val allApps: StateFlow<List<AppEntry>> = combine(appRepository.apps(), settings) { raw, s ->
+        val named = raw.map { app -> s.renames[app.key]?.let { app.copy(label = it) } ?: app }
+        AppListLogic.sortedByLabel(named) { it.label }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The A-Z list: every app the user has not hidden. */
+    val apps: StateFlow<List<AppEntry>> = combine(allApps, settings) { all, s -> all.filter { it.key !in s.hidden } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Hidden apps, for the list in settings where they can be shown again. */
+    val hiddenApps: StateFlow<List<AppEntry>> = combine(allApps, settings) { all, s -> all.filter { it.key in s.hidden } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
 
     private val refreshes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -80,9 +96,9 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         .distinctUntilChanged()
         .flatMapLatest { query ->
             if (query == null) {
-                flowOf(null)
+                flowOf<WeatherInfo?>(null)
             } else {
-                flow {
+                flow<WeatherInfo?> {
                     var last: WeatherInfo? = null
                     var fetchedAt = 0L
                     merge(ticks(WeatherLogic.MAX_AGE_MS), refreshes).collect {
@@ -133,13 +149,33 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun setMode(mode: ListMode) {
+        if (mode != ListMode.Search) _query.value = ""
         _mode.value = mode
+    }
+
+    fun setQuery(text: String) {
+        _query.value = text
     }
 
     fun launch(app: AppEntry) {
         appRepository.launch(app)
-        _mode.value = ListMode.Favorites
+        setMode(ListMode.Favorites)
     }
+
+    fun moveFavorite(app: AppEntry, delta: Int) {
+        viewModelScope.launch { settingsRepository.moveFavorite(app.key, delta) }
+    }
+
+    fun rename(app: AppEntry, label: String?) {
+        viewModelScope.launch { settingsRepository.setRename(app.key, label) }
+    }
+
+    fun setHidden(app: AppEntry, hidden: Boolean) {
+        viewModelScope.launch { settingsRepository.setHidden(app.key, hidden) }
+    }
+
+    /** Pulls down the notification shade, as a swipe down does on most launchers. */
+    fun expandNotifications() = SystemActions.expandNotifications(getApplication())
 
     fun openEvent(event: EventInfo) = calendarRepository.open(event)
 

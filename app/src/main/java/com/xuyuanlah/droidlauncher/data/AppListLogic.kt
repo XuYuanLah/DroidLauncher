@@ -44,4 +44,54 @@ object AppListLogic {
         favorites.size >= MAX_FAVORITES -> favorites
         else -> favorites + key
     }
+
+    /** Moves [key] by [delta] places (negative is up), clamped to the list. */
+    fun moveFavorite(favorites: List<String>, key: String, delta: Int): List<String> {
+        val from = favorites.indexOf(key)
+        if (from < 0) return favorites
+        val to = (from + delta).coerceIn(0, favorites.lastIndex)
+        if (to == from) return favorites
+        return favorites.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
+    /** Lowercase with accents removed, so "eclair" finds "Éclair". */
+    fun fold(text: String): String =
+        Normalizer.normalize(text, Normalizer.Form.NFD)
+            .replace(COMBINING_MARKS, "")
+            .lowercase(Locale.ROOT)
+
+    private val COMBINING_MARKS = Regex("\\p{Mn}+")
+
+    /**
+     * Items whose label matches [query]: labels that start with it first, then labels with a word
+     * that starts with it, then labels that contain it anywhere. Input order is kept within each group.
+     */
+    fun <T> search(items: List<T>, query: String, label: (T) -> String): List<T> {
+        val q = fold(query.trim())
+        if (q.isEmpty()) return items
+        val ranked = items.mapNotNull { item ->
+            val l = fold(label(item))
+            val rank = when {
+                l.startsWith(q) -> 0
+                l.split(' ', '-', '_', '.').any { it.startsWith(q) } -> 1
+                q in l -> 2
+                else -> return@mapNotNull null
+            }
+            rank to item
+        }
+        return ranked.sortedBy { it.first }.map { it.second }
+    }
+
+    /** A user-typed label made safe to store: one line, no tabs, trimmed. Blank means no rename. */
+    fun cleanLabel(text: String): String? =
+        text.replace(Regex("[\\t\\r\\n]+"), " ").trim().takeIf { it.isNotEmpty() }
+
+    /** Renames stored as "key<TAB>label" lines; keys and cleaned labels hold neither character. */
+    fun encodeRenames(renames: Map<String, String>): String =
+        renames.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+
+    fun decodeRenames(text: String?): Map<String, String> =
+        text.orEmpty().lineSequence()
+            .mapNotNull { line -> line.split('\t', limit = 2).takeIf { it.size == 2 && it[0].isNotEmpty() } }
+            .associate { it[0] to it[1] }
 }

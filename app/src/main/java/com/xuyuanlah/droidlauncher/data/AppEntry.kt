@@ -10,4 +10,6 @@ data class AppEntry(
     val label: String,
     val component: ComponentName,
     val user: UserHandle,
+    /** The app's own label, kept when the user renames it. */
+    val originalLabel: String = label,
 )

@@ -121,6 +121,8 @@ data class Style(
     val railHaptics: Boolean = true,
     /** Off shows the letters only while the rail is touched or the A-Z list is open. */
     val railAlwaysVisible: Boolean = true,
+    /** Letters near the finger swell and bow out toward the screen while the rail is touched. */
+    val railWave: Boolean = true,
 
     val iconStyle: IconStyle = IconStyle.System,
     /** Package of the chosen icon pack when [iconStyle] is [IconStyle.Pack]. */
@@ -217,6 +219,7 @@ object StyleCodec {
         "railLetterSize" to "${s.railLetterSize}",
         "railHaptics" to "${s.railHaptics}",
         "railAlwaysVisible" to "${s.railAlwaysVisible}",
+        "railWave" to "${s.railWave}",
         "iconStyle" to s.iconStyle.name,
         "iconPack" to (s.iconPack ?: ""),
         "iconSize" to "${s.iconSize}",
@@ -262,6 +265,7 @@ object StyleCodec {
             railLetterSize = int("railLetterSize", d.railLetterSize, 8..20),
             railHaptics = bool("railHaptics", d.railHaptics),
             railAlwaysVisible = bool("railAlwaysVisible", d.railAlwaysVisible),
+            railWave = bool("railWave", d.railWave),
             iconStyle = enumOr(m["iconStyle"], d.iconStyle),
             iconPack = m["iconPack"]?.takeIf { it.isNotBlank() },
             iconSize = int("iconSize", d.iconSize, 16..64),

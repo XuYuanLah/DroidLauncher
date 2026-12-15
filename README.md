@@ -21,8 +21,10 @@ First skeleton:
 - Up to 9 favorite apps, added and removed by long press.
 - A–Z rail on the right edge: touching it swaps the favorites for the full app list in place,
   dragging jumps between letters with a haptic tick, and the star returns to favorites. The gear
-  under # opens settings when you lift your finger on it.
-- Long press on an app: add or remove favorite, app info, uninstall.
+  under # opens settings when you lift your finger on it. While you drag, the letters near your
+  finger swell and bow out in a wave and a bubble shows the current letter (Settings > A-Z rail).
+- Motion: the clock and favorites fade and rise in when you come back home, rows press in softly
+  when tapped, and long lists fade out at the edges.
 - Long press on an app: favorite, move up or down (favorites), rename, hide, app info, uninstall.
 - Music controls (off by default): song and artist with previous, play/pause and next; tap the
   title to open the player. Uses the same Notification access as the preview.
@@ -43,7 +45,7 @@ First skeleton:
   - Colors and theme: light, dark or follow system; text and accent colors; accent from wallpaper.
   - Background: system wallpaper, a picked image (blur, dim), a solid color or a gradient.
   - Favorites and app list: 1 to 9 slots, labels and icons on or off, A-Z or most-used order, hidden apps.
-  - A-Z rail: left or right, letter size, haptics, always visible or only while touched.
+  - A-Z rail: left or right, letter size, wave effect, haptics, always visible or only while touched.
   - App icons: system, monochrome (each app's themed layer in the text color), an installed Nova or
     ADW icon pack, or none; size and shape. Long press an app, Change icon, to use your own picture.
   - Gestures: swipe up, down, left, right and double tap can each search, open the A-Z list, open

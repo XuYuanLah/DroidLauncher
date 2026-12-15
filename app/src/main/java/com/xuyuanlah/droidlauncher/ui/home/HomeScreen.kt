@@ -1,9 +1,18 @@
 package com.xuyuanlah.droidlauncher.ui.home
 
 import android.content.Intent
+import android.view.HapticFeedbackConstants
 import android.graphics.Bitmap
 import android.provider.AlarmClock
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -52,6 +61,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Velocity
@@ -64,6 +74,7 @@ import com.xuyuanlah.droidlauncher.data.QuickActionLogic
 import com.xuyuanlah.droidlauncher.data.Folder
 import com.xuyuanlah.droidlauncher.data.FolderLogic
 import com.xuyuanlah.droidlauncher.data.Gesture
+import com.xuyuanlah.droidlauncher.data.GestureActions
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
 import com.xuyuanlah.droidlauncher.data.InfoLines
@@ -188,7 +199,14 @@ fun HomeScreen(
     // Swipes only count on the calm home view; in the lists they scroll.
     val swipesActive = mode == ListMode.Favorites
     val thresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
-    val currentOnGesture by rememberUpdatedState(onGesture)
+    val view = LocalView.current
+    // A light tick when a swipe that does something fires, so it is felt before the app opens.
+    val currentOnGesture by rememberUpdatedState<(Gesture) -> Unit> { gesture ->
+        if ((style.gestures[gesture] ?: GestureActions.NONE) != GestureActions.NONE) {
+            view.performHapticFeedback(HapticFeedbackConstants.GESTURE_THRESHOLD_ACTIVATE)
+        }
+        onGesture(gesture)
+    }
     val currentSwipesActive by rememberUpdatedState(swipesActive)
     val overscroll = remember { SwipeTracker(thresholdPx) }
     // Drags the favorites list could not use (it is short) arrive here, so a swipe over the list works too.
@@ -298,13 +316,23 @@ fun HomeScreen(
                         Spacer(Modifier.height(8.dp))
                     }
 
+                    // First run: how to get around, and the offer to become the home app. Shown until dismissed.
+                    AnimatedVisibility(
+                        visible = showWelcome && mode == ListMode.Favorites,
+                        enter = fadeIn() + expandVertically(),
+                        exit = fadeOut() + shrinkVertically(),
+                    ) {
+                        Welcome(isDefaultHome, onRequestDefaultHome, onDismissWelcome)
+                    }
+
                     val showList = mode != ListMode.Favorites || HomeElement.Favorites in settings.visible
                     val showWidget = mode == ListMode.Favorites && widgetSlot != null
                     if (showList) {
                         if (shown.isEmpty() && mode == ListMode.Favorites) {
                             Text(
-                                text = "Touch the letters on the right, then long press an app to add it here. " +
-                                    "Swipe up to search.",
+                                text = "Touch the letters on the " +
+                                    (if (style.railSide == RailSide.Left) "left" else "right") +
+                                    ", then long press an app to add it here. Swipe up to search.",
                                 style = look.info.copy(color = look.dimText, textAlign = style.align.toTextAlign()),
                             )
                         }
@@ -427,13 +455,21 @@ private class SwipeTracker(private val thresholdPx: Float) {
 @Composable
 private fun Welcome(isDefaultHome: Boolean, onRequestDefaultHome: () -> Unit, onDismiss: () -> Unit) {
     val look = LocalLook.current
-    Column(Modifier.fillMaxWidth()) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(bottom = 20.dp)
+            .clip(RoundedCornerShape(24.dp))
+            .background(look.text.copy(alpha = 0.07f))
+            .padding(start = 18.dp, end = 8.dp, top = 14.dp, bottom = 4.dp),
+    ) {
         Text("Welcome to DroidLauncher", style = look.info)
         Text(
             "Long press empty space for settings. Swipe up to search. Touch the letters to see every app.",
             style = look.info.copy(color = look.dimText, fontSize = look.info.fontSize * 0.9f),
+            modifier = Modifier.padding(top = 4.dp, end = 10.dp),
         )
-        Row {
+        Row(Modifier.align(Alignment.End)) {
             if (!isDefaultHome) {
                 TextButton(onClick = onRequestDefaultHome) { Text("Make it my home app", color = look.accent) }
             }

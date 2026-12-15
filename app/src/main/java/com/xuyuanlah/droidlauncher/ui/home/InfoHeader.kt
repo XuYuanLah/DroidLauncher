@@ -1,7 +1,20 @@
 package com.xuyuanlah.droidlauncher.ui.home
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -105,21 +118,23 @@ fun InfoHeader(
                     if (dateText != null || weather != null) {
                         Row {
                             dateText?.let { Text(it, style = info16) }
-                            if (dateText != null && weather != null) Text("  ·  ", style = info16)
-                            weather?.let {
-                                Text(
-                                    text = "${it.symbol} ${it.temperature}".trim(),
-                                    style = info16,
-                                    modifier = Modifier
-                                        .clickable(onClick = onWeatherClick)
-                                        .semantics { contentDescription = "${it.condition}, ${it.temperature}" },
-                                )
+                            // The forecast arrives a moment after the date; it fades in beside it instead of popping.
+                            Presence(weather, enter = fadeIn(tween(400)) + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                                Row {
+                                    if (dateText != null) Text("  ·  ", style = info16)
+                                    Text(
+                                        text = "${it.symbol} ${it.temperature}".trim(),
+                                        style = info16,
+                                        modifier = rememberPressClick(onWeatherClick)
+                                            .semantics { contentDescription = "${it.condition}, ${it.temperature}" },
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                HomeElement.NextEvent -> info.nextEvent?.takeIf { HomeElement.NextEvent in visible }?.let { event ->
+                HomeElement.NextEvent -> Presence(info.nextEvent?.takeIf { HomeElement.NextEvent in visible }) { event ->
                     val nowMillis = remember(now) { System.currentTimeMillis() }
                     val time = if (event.begin <= nowMillis) {
                         "now"
@@ -132,11 +147,11 @@ fun InfoHeader(
                         style = info16,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable { onEventClick(event) },
+                        modifier = rememberPressClick({ onEventClick(event) }),
                     )
                 }
 
-                HomeElement.Notification -> info.notification?.takeIf { HomeElement.Notification in visible }?.let { note ->
+                HomeElement.Notification -> Presence(info.notification?.takeIf { HomeElement.Notification in visible }) { note ->
                     val nowMillis = remember(now) { System.currentTimeMillis() }
                     NotificationPreview(
                         note = note,
@@ -148,7 +163,7 @@ fun InfoHeader(
                     )
                 }
 
-                HomeElement.Music -> info.music?.takeIf { HomeElement.Music in visible }?.let { track ->
+                HomeElement.Music -> Presence(info.music?.takeIf { HomeElement.Music in visible }) { track ->
                     MusicCard(track, info.lyrics, musicControls, Modifier.padding(top = 4.dp))
                 }
 
@@ -176,21 +191,50 @@ private fun Clock(now: LocalDateTime, use24Hour: Boolean, onClick: () -> Unit) {
     val minutes = now.format(DateTimeFormatter.ofPattern("mm"))
     val seconds = if (style.clockSeconds) now.format(DateTimeFormatter.ofPattern("ss")) else null
     val textStyle = look.clock.copy(textAlign = style.align.toTextAlign())
-    val modifier = Modifier.clickable(onClick = onClick)
+    val modifier = rememberPressClick(onClick)
     when (style.clockStyle) {
-        ClockStyle.Line -> Text(
-            text = listOfNotNull(hours, minutes, seconds).joinToString(":"),
-            style = textStyle,
-            modifier = modifier,
-        )
+        ClockStyle.Line -> TickText(listOfNotNull(hours, minutes, seconds).joinToString(":"), textStyle, modifier)
         ClockStyle.Stacked -> Column(modifier, horizontalAlignment = style.align.toHorizontal()) {
             val tight = textStyle.copy(lineHeight = textStyle.fontSize * 0.95f)
-            Text(hours, style = tight)
-            Text(minutes, style = tight)
+            TickText(hours, tight)
+            TickText(minutes, tight)
             seconds?.let { Text(it, style = look.info.copy(color = look.dimText)) }
         }
     }
 }
+
+/** Clock digits that cross-fade when they change, instead of jumping. */
+@Composable
+private fun TickText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = {
+            (fadeIn(tween(260, delayMillis = 80)) togetherWith fadeOut(tween(120))) using SizeTransform(clip = false)
+        },
+        modifier = modifier,
+        label = "clock",
+    ) { value -> Text(value, style = style) }
+}
+
+/**
+ * Shows [content] while [value] is present, growing and fading in when it arrives and out when it
+ * goes (a notification, an event, music starting). What was shown last stays drawn while it leaves.
+ */
+@Composable
+private fun <T : Any> Presence(
+    value: T?,
+    enter: EnterTransition = fadeIn(tween(350)) + expandVertically(tween(350)),
+    exit: ExitTransition = fadeOut(tween(250)) + shrinkVertically(tween(300)),
+    content: @Composable (T) -> Unit,
+) {
+    val kept = remember { Kept(value) }
+    if (value != null) kept.value = value
+    AnimatedVisibility(visible = value != null, enter = enter, exit = exit) {
+        kept.value?.let { content(it) }
+    }
+}
+
+private class Kept<T>(var value: T?)
 
 fun Align.toHorizontal(): Alignment.Horizontal = when (this) {
     Align.Start -> Alignment.Start
@@ -253,7 +297,7 @@ private fun NotificationPreview(
                     scope.launch { offset.snapTo(offset.value + dragAmount) }
                 }
             }
-            .clickable(onClick = onClick),
+            .then(rememberPressClick(onClick)),
     ) {
         val small = look.info.copy(fontSize = look.info.fontSize * 0.8f, color = look.dimText, textAlign = textAlign)
         Text("${note.app}  ·  $age", style = small, modifier = Modifier.fillMaxWidth())

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -42,6 +43,7 @@ fun ThemesPage(vm: HomeViewModel, settings: HomeSettings) {
     // Null: the list. Otherwise the editor, for a new theme ("") or an existing id.
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<SavedTheme?>(null) }
+    var deleting by remember { mutableStateOf<SavedTheme?>(null) }
 
     editingId?.let { id ->
         ThemeEditor(
@@ -64,7 +66,7 @@ fun ThemesPage(vm: HomeViewModel, settings: HomeSettings) {
     if (settings.themes.isEmpty()) Hint("None saved yet.")
     settings.themes.forEach { theme ->
         Column(Modifier.bubble()) {
-            RowTitle(theme.name)
+            RowTitle(theme.name + if (theme.id == settings.activeTheme) "  ·  In use" else "")
             val customIcons = remember(theme.id, settings.themes) { vm.themeIconCount(theme) }
             Subtitle(
                 listOfNotNull(
@@ -81,9 +83,19 @@ fun ThemesPage(vm: HomeViewModel, settings: HomeSettings) {
                     editingId = theme.id
                 }) { Text("Edit") }
                 TextButton(onClick = { renaming = theme }) { Text("Rename") }
-                TextButton(onClick = { vm.deleteTheme(theme) }) { Text("Delete") }
+                TextButton(onClick = { deleting = theme }) { Text("Delete") }
             }
         }
+    }
+
+    deleting?.let { theme ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Delete ${theme.name}?") },
+            text = { Text("Its saved wallpaper and icons go too. Your current look stays as it is.") },
+            confirmButton = { TextButton(onClick = { vm.deleteTheme(theme); deleting = null }) { Text("Delete") } },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } },
+        )
     }
 
     renaming?.let { theme ->

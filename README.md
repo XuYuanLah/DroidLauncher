@@ -11,7 +11,9 @@ First skeleton:
 - Home screen with a large clock (tap opens alarms) and the date.
 - Weather: condition symbol and temperature from Open-Meteo (no key, the launcher's only network
   request), refreshed every 30 minutes while the line is on. Uses approximate location rounded
-  to about 1 km, or a fixed city searched in settings. °C or °F.
+  to about 1 km, or a fixed city searched in settings. °C or °F. Tapping it opens the forecast in
+  your weather app (picked automatically by name, or chosen in Settings > Weather), or a web
+  forecast when no weather app is installed.
 - Next event: the next timed event left today from the system calendar (tap opens it). Needs
   calendar access, asked for when the line is turned on in settings.
 - Notification preview: the single most recent notification (app, age, sender, first line), from

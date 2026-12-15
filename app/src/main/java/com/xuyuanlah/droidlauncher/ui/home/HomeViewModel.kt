@@ -359,13 +359,29 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissNotification(info: NotificationInfo) = NotificationPreviewService.dismiss(info)
 
+    /**
+     * Opens a forecast: the weather app chosen in settings, else an installed app named like a
+     * weather app, else a web forecast search for the city (or "near me").
+     */
     fun openWeather() {
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=weather"))
-        // A weather app that handles the generic forecast search wins over the browser when present.
-        val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, "weather")
+        val s = settings.value
+        val all = allApps.value
+        val index = WeatherLogic.pickApp(all.map { it.key }, all.map { it.label }, s.style.weatherApp)
+        if (index != null && runCatching { appRepository.launch(all[index]) }.isSuccess) return
+        val place = s.weatherCity?.name ?: "near me"
+        val query = "weather forecast $place"
         val app = getApplication<Application>()
+        val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query)
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(query)))
         runCatching { app.startActivity(search.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            .onFailure { runCatching { app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+            .onFailure { runCatching { app.startActivity(web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    }
+
+    /** Label of the app a weather tap opens now, or null when it falls back to a web forecast. */
+    fun weatherAppLabel(): String? {
+        val all = allApps.value
+        return WeatherLogic.pickApp(all.map { it.key }, all.map { it.label }, settings.value.style.weatherApp)
+            ?.let { all[it].label }
     }
 
     suspend fun searchCity(query: String): List<City> = weatherRepository.searchCity(query)

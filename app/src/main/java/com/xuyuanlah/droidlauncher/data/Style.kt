@@ -127,6 +127,8 @@ data class Style(
     val iconStyle: IconStyle = IconStyle.System,
     /** Package of the chosen icon pack when [iconStyle] is [IconStyle.Pack]. */
     val iconPack: String? = null,
+    /** App key opened by tapping the weather; null picks an installed weather app by name. */
+    val weatherApp: String? = null,
     val iconSize: Int = 32,
     val iconShape: IconShape = IconShape.Original,
 
@@ -222,6 +224,7 @@ object StyleCodec {
         "railWave" to "${s.railWave}",
         "iconStyle" to s.iconStyle.name,
         "iconPack" to (s.iconPack ?: ""),
+        "weatherApp" to (s.weatherApp ?: ""),
         "iconSize" to "${s.iconSize}",
         "iconShape" to s.iconShape.name,
         "hideStatusBar" to "${s.hideStatusBar}",
@@ -268,6 +271,7 @@ object StyleCodec {
             railWave = bool("railWave", d.railWave),
             iconStyle = enumOr(m["iconStyle"], d.iconStyle),
             iconPack = m["iconPack"]?.takeIf { it.isNotBlank() },
+            weatherApp = m["weatherApp"]?.takeIf { it.isNotBlank() },
             iconSize = int("iconSize", d.iconSize, 16..64),
             iconShape = enumOr(m["iconShape"], d.iconShape),
             hideStatusBar = bool("hideStatusBar", d.hideStatusBar),

@@ -39,7 +39,24 @@ data class HomeSettings(
     val onboarded: Boolean = false,
     val folders: List<Folder> = emptyList(),
     val themes: List<SavedTheme> = emptyList(),
-)
+    /** Screen time nudges: a short pause before opening an app in [distracting]. */
+    val nudges: Boolean = false,
+    /** Keys of apps marked as distracting. */
+    val distracting: Set<String> = emptySet(),
+    /** How long the pause lasts before "Open" can be tapped, in seconds. */
+    val nudgeSeconds: Int = DEFAULT_NUDGE_SECONDS,
+    /** The home screen's widget (an AppWidget id), or null for none. */
+    val widgetId: Int? = null,
+    /** Widget height in dp. */
+    val widgetHeight: Int = DEFAULT_WIDGET_HEIGHT,
+) {
+    companion object {
+        const val DEFAULT_NUDGE_SECONDS = 5
+        val NUDGE_SECONDS = 1..15
+        const val DEFAULT_WIDGET_HEIGHT = 180
+        val WIDGET_HEIGHTS = 80..480
+    }
+}
 
 /**
  * User settings in Preferences DataStore. Fonts, background, icons and layout order land here next;
@@ -63,6 +80,11 @@ class SettingsRepository(private val context: Context) {
     private val cityNameKey = stringPreferencesKey("weather_city_name")
     private val cityLatKey = doublePreferencesKey("weather_city_lat")
     private val cityLonKey = doublePreferencesKey("weather_city_lon")
+    private val nudgesKey = booleanPreferencesKey("nudges")
+    private val distractingKey = stringPreferencesKey("distracting")
+    private val nudgeSecondsKey = intPreferencesKey("nudge_seconds")
+    private val widgetIdKey = intPreferencesKey("widget_id")
+    private val widgetHeightKey = intPreferencesKey("widget_height")
 
     val settings: Flow<HomeSettings> = context.dataStore.data.map { prefs ->
         HomeSettings(
@@ -78,6 +100,11 @@ class SettingsRepository(private val context: Context) {
             folders = FolderLogic.decode(prefs[foldersKey]),
             themes = ThemeLogic.decode(prefs[themesKey]),
             notificationContent = prefs[notificationContentKey] ?: true,
+            nudges = prefs[nudgesKey] ?: false,
+            distracting = prefs[distractingKey].splitKeys().toSet(),
+            nudgeSeconds = (prefs[nudgeSecondsKey] ?: HomeSettings.DEFAULT_NUDGE_SECONDS).coerceIn(HomeSettings.NUDGE_SECONDS),
+            widgetId = prefs[widgetIdKey],
+            widgetHeight = (prefs[widgetHeightKey] ?: HomeSettings.DEFAULT_WIDGET_HEIGHT).coerceIn(HomeSettings.WIDGET_HEIGHTS),
             weatherFahrenheit = prefs[weatherFahrenheitKey] ?: false,
             weatherCity = prefs[cityNameKey]?.let { name ->
                 val lat = prefs[cityLatKey]
@@ -89,6 +116,35 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setVisible(element: HomeElement, visible: Boolean) {
         context.dataStore.edit { it[visibleKey(element)] = visible }
+    }
+
+    suspend fun setNudges(on: Boolean) {
+        context.dataStore.edit { it[nudgesKey] = on }
+    }
+
+    suspend fun setNudgeSeconds(seconds: Int) {
+        context.dataStore.edit { it[nudgeSecondsKey] = seconds.coerceIn(HomeSettings.NUDGE_SECONDS) }
+    }
+
+    suspend fun setDistracting(key: String, distracting: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[distractingKey].splitKeys()
+            prefs[distractingKey] = (if (distracting) current + key else current - key).distinct().joinToString(SEPARATOR)
+        }
+    }
+
+    /** Sets the widget id (null removes it) and returns the one it replaces. */
+    suspend fun setWidget(id: Int?): Int? {
+        var old: Int? = null
+        context.dataStore.edit { prefs ->
+            old = prefs[widgetIdKey]
+            if (id == null) prefs.remove(widgetIdKey) else prefs[widgetIdKey] = id
+        }
+        return old
+    }
+
+    suspend fun setWidgetHeight(dp: Int) {
+        context.dataStore.edit { it[widgetHeightKey] = dp.coerceIn(HomeSettings.WIDGET_HEIGHTS) }
     }
 
     suspend fun setUse24Hour(value: Boolean) {

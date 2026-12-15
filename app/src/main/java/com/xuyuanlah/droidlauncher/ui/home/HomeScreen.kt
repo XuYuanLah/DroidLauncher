@@ -115,6 +115,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     /** Saves the favorites order after a drag (keys as shown, apps and folders). */
     onReorderFavorites: (List<String>) -> Unit = {},
+    /** The optional widget, drawn under the favorites on the home view only. */
+    widgetSlot: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val look = LocalLook.current
@@ -277,6 +279,7 @@ fun HomeScreen(
                     }
 
                     val showList = mode != ListMode.Favorites || HomeElement.Favorites in settings.visible
+                    val showWidget = mode == ListMode.Favorites && widgetSlot != null
                     if (showList) {
                         if (shown.isEmpty() && mode == ListMode.Favorites) {
                             Text(
@@ -290,7 +293,8 @@ fun HomeScreen(
                         }
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxWidth().weight(1f).fadingEdges(listState),
+                            // With a widget, the favorites take only the room they need so it sits right under them.
+                            modifier = Modifier.fillMaxWidth().weight(1f, fill = !showWidget).fadingEdges(listState),
                         ) {
                             itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
                                 // Rows fade and slide into place when the list changes (favorites added, sort, search).
@@ -347,6 +351,16 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
+                    if (showWidget && widgetSlot != null) {
+                        Spacer(Modifier.height(16.dp))
+                        Box(
+                            Modifier.graphicsLayer {
+                                val p = staggered(entrance.value, favorites.size + 1)
+                                alpha = p
+                                translationY = (1f - p) * risePx
+                            },
+                        ) { widgetSlot() }
                     }
                 }
                 if (style.railSide == RailSide.Right) rail()

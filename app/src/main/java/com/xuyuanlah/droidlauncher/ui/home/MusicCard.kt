@@ -2,7 +2,9 @@ package com.xuyuanlah.droidlauncher.ui.home
 
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -106,12 +109,15 @@ fun MusicCard(track: MusicInfo, lyrics: LyricsState, controls: MusicControls, mo
             .clip(CARD_SHAPE),
     ) {
         if (onArt && art != null) {
-            Image(
-                bitmap = art,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().blur(36.dp),
-            )
+            // A new song's cover blends over the old one rather than cutting.
+            Crossfade(art, animationSpec = tween(500), modifier = Modifier.matchParentSize(), label = "art") { picture ->
+                Image(
+                    bitmap = picture,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize().blur(36.dp),
+                )
+            }
             Box(
                 Modifier
                     .matchParentSize()
@@ -124,18 +130,23 @@ fun MusicCard(track: MusicInfo, lyrics: LyricsState, controls: MusicControls, mo
         Column(Modifier.fillMaxWidth().padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (art != null) {
-                    Image(
-                        bitmap = art,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(56.dp).clip(ART_SHAPE).clickable(onClick = controls.onOpen),
-                    )
+                    Crossfade(art, animationSpec = tween(400), label = "cover") { picture ->
+                        Image(
+                            bitmap = picture,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.size(56.dp).clip(ART_SHAPE).then(rememberPressClick(controls.onOpen)),
+                        )
+                    }
                     Spacer(Modifier.width(12.dp))
                 }
-                Column(Modifier.weight(1f).clickable(onClick = controls.onOpen)) {
-                    Text(track.title, style = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val sub = listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString("  ·  ")
-                    if (sub.isNotEmpty()) Text(sub, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                // Title and artist fade over to the next song's together.
+                val sub = listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString("  ·  ")
+                Crossfade(track.title to sub, animationSpec = tween(350), modifier = Modifier.weight(1f), label = "song") { (name, line) ->
+                    Column(rememberPressClick(controls.onOpen)) {
+                        Text(name, style = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (line.isNotEmpty()) Text(line, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
 
@@ -218,18 +229,19 @@ private fun PlayButton(playing: Boolean, fill: Color, onClick: () -> Unit) {
     val label = if (playing) "Pause" else "Play"
     val glyphColor = if (fill.luminanceIsLight()) Color.Black else Color.White
     Box(
-        Modifier
+        rememberPressClick(onClick)
             .size(46.dp)
             .clip(CircleShape)
             .background(fill)
-            .clickable(onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
-        Text(
-            text = if (playing) "⏸︎" else "▶︎",
-            style = look.info.copy(color = glyphColor, fontSize = look.info.fontSize * 1.25f),
-        )
+        Crossfade(playing, animationSpec = tween(180), label = "play") { isPlaying ->
+            Text(
+                text = if (isPlaying) "⏸︎" else "▶︎",
+                style = look.info.copy(color = glyphColor, fontSize = look.info.fontSize * 1.25f),
+            )
+        }
     }
 }
 

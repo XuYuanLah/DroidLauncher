@@ -46,7 +46,7 @@ import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
 
 /**
  * Change one app's icon: from any installed icon pack (searchable grid), from a photo, or back to
- * the default. Per-app icons apply in every theme.
+ * the default. Saving a theme keeps these icons with it, and applying the theme brings them back.
  */
 @Composable
 fun AppIconEditor(vm: HomeViewModel, settings: HomeSettings) {

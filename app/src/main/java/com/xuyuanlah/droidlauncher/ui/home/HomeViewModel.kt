@@ -389,22 +389,48 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Saves the current look as a theme named [name]; with [id] it overwrites that theme.
-     * The current background picture is kept with it. Returns the theme's id.
+     * The current background picture and per-app icons are kept with it. Returns the theme's id.
      */
     suspend fun saveTheme(name: String, id: String? = null): String {
         val themeId = id ?: ThemeLogic.newId(settings.value.themes, System.currentTimeMillis())
         backgroundRepository.saveForTheme(themeId)
+        appRepository.icons.saveForTheme(themeId)
         settingsRepository.updateThemes { ThemeLogic.upsert(it, SavedTheme(themeId, ThemeLogic.clean(name), settings.value.style)) }
+        settingsRepository.setActiveTheme(themeId)
         return themeId
     }
 
-    /** Applies a saved theme's look (and picture) to the home screen. */
+    /**
+     * Applies a saved theme's look, picture and per-app icons to the home screen. Icons changed
+     * since the last theme was applied go back to that theme first, so each theme keeps its own.
+     */
     fun applyTheme(theme: SavedTheme) {
         viewModelScope.launch {
+            val s = settings.value
+            val previous = s.activeTheme
+            if (previous != null && previous != theme.id && s.themes.any { it.id == previous }) {
+                appRepository.icons.saveForTheme(previous)
+            }
             if (backgroundRepository.restoreFromTheme(theme.id)) backgroundVersion.value = backgroundRepository.version()
+            if (appRepository.icons.restoreFromTheme(theme.id)) _iconVersion.value++
             settingsRepository.updateStyle { ThemeLogic.apply(it, theme.style) }
+            settingsRepository.setActiveTheme(theme.id)
         }
     }
+
+    /**
+     * Copies the live per-app icons to the theme applied last. Called before a new theme is made from
+     * the current look, so icon edits made for the new theme don't leak back into the old one.
+     */
+    fun keepActiveThemeIcons() {
+        val s = settings.value
+        val active = s.activeTheme ?: return
+        if (s.themes.none { it.id == active }) return
+        viewModelScope.launch { appRepository.icons.saveForTheme(active) }
+    }
+
+    /** How many per-app icons [theme] keeps; null for a theme saved before themes kept icons. */
+    fun themeIconCount(theme: SavedTheme): Int? = appRepository.icons.themeIconCount(theme.id)
 
     fun renameTheme(theme: SavedTheme, name: String) {
         viewModelScope.launch {
@@ -416,6 +442,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             settingsRepository.updateThemes { list -> list.filterNot { it.id == theme.id } }
             backgroundRepository.deleteForTheme(theme.id)
+            appRepository.icons.deleteForTheme(theme.id)
+            if (settings.value.activeTheme == theme.id) settingsRepository.setActiveTheme(null)
         }
     }
 

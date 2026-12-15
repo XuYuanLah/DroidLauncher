@@ -39,6 +39,8 @@ data class HomeSettings(
     val onboarded: Boolean = false,
     val folders: List<Folder> = emptyList(),
     val themes: List<SavedTheme> = emptyList(),
+    /** The saved theme applied last, whose per-app icons are the live ones; null when none is. */
+    val activeTheme: String? = null,
     /** Screen time nudges: a short pause before opening an app in [distracting]. */
     val nudges: Boolean = false,
     /** Keys of apps marked as distracting. */
@@ -74,6 +76,7 @@ class SettingsRepository(private val context: Context) {
     private val onboardedKey = booleanPreferencesKey("onboarded")
     private val foldersKey = stringPreferencesKey("folders")
     private val themesKey = stringPreferencesKey("themes")
+    private val activeThemeKey = stringPreferencesKey("active_theme")
     private val renamesKey = stringPreferencesKey("renames")
     private val hiddenKey = stringPreferencesKey("hidden")
     private val weatherFahrenheitKey = booleanPreferencesKey("weather_fahrenheit")
@@ -99,6 +102,7 @@ class SettingsRepository(private val context: Context) {
             onboarded = prefs[onboardedKey] ?: false,
             folders = FolderLogic.decode(prefs[foldersKey]),
             themes = ThemeLogic.decode(prefs[themesKey]),
+            activeTheme = prefs[activeThemeKey],
             notificationContent = prefs[notificationContentKey] ?: true,
             nudges = prefs[nudgesKey] ?: false,
             distracting = prefs[distractingKey].splitKeys().toSet(),
@@ -212,6 +216,10 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun updateThemes(change: (List<SavedTheme>) -> List<SavedTheme>) {
         context.dataStore.edit { prefs -> prefs[themesKey] = ThemeLogic.encode(change(ThemeLogic.decode(prefs[themesKey]))) }
+    }
+
+    suspend fun setActiveTheme(id: String?) {
+        context.dataStore.edit { prefs -> if (id == null) prefs.remove(activeThemeKey) else prefs[activeThemeKey] = id }
     }
 
     suspend fun setOnboarded() {

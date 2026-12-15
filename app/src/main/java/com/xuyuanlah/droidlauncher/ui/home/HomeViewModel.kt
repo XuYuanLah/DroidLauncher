@@ -2,6 +2,12 @@ package com.xuyuanlah.droidlauncher.ui.home
 
 import android.app.Application
 import android.app.SearchManager
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.provider.AlarmClock
+import android.widget.Toast
+import com.xuyuanlah.droidlauncher.data.QuickAction
+import com.xuyuanlah.droidlauncher.data.QuickActionLogic
 import android.graphics.Bitmap
 import android.content.Intent
 import android.net.Uri
@@ -53,6 +59,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
@@ -97,20 +105,41 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val usageRepository = UsageRepository(application)
     val widgets = WidgetRepository(application)
 
-    val settings: StateFlow<HomeSettings> = settingsRepository.settings
+    /** The saved settings, null until read. Decoding runs off the main thread. */
+    private val loadedSettings: StateFlow<HomeSettings?> = settingsRepository.settings
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val settings: StateFlow<HomeSettings> = loadedSettings.filterNotNull()
         .stateIn(viewModelScope, SharingStarted.Eagerly, HomeSettings())
 
-    /** Every launchable app with the user's names applied, hidden ones included. */
-    private val allApps: StateFlow<List<AppEntry>> = combine(appRepository.apps(), settings) { raw, s ->
-        val named = raw.map { app -> s.renames[app.key]?.let { app.copy(label = it) } ?: app }
-        AppListLogic.sortedByLabel(named) { it.label }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Every launchable app with the user's names applied, hidden ones included; null until read. */
+    private val loadedAllApps: StateFlow<List<AppEntry>?> =
+        combine(appRepository.apps(), loadedSettings.filterNotNull()) { raw, s ->
+            val named = raw.map { app -> s.renames[app.key]?.let { app.copy(label = it) } ?: app }
+            AppListLogic.sortedByLabel(named) { it.label }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** The A-Z list: every app the user has not hidden. */
-    val apps: StateFlow<List<AppEntry>> = combine(allApps, settings) { all, s ->
-        val shown = all.filter { it.key !in s.hidden }
-        if (s.style.appSort == AppSort.MostUsed) AppListLogic.sortedByUse(shown, s.launchCounts) { it.key } else shown
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val allApps: StateFlow<List<AppEntry>> = loadedAllApps.filterNotNull()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The A-Z list: every app the user has not hidden; null until read. */
+    private val loadedApps: StateFlow<List<AppEntry>?> =
+        combine(loadedAllApps.filterNotNull(), loadedSettings.filterNotNull()) { all, s ->
+            val shown = all.filter { it.key !in s.hidden }
+            if (s.style.appSort == AppSort.MostUsed) AppListLogic.sortedByUse(shown, s.launchCounts) { it.key } else shown
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val apps: StateFlow<List<AppEntry>> = loadedApps.filterNotNull()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * True once the saved settings and the app list have been read. The first frame waits for it
+     * (see MainActivity), so a cold start draws the real home screen once, instead of the default
+     * look and the welcome card first.
+     */
+    val ready: StateFlow<Boolean> = loadedApps.map { it != null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     init {
         // The notification listener runs in this process; keep its blocklist in step with settings.
@@ -470,12 +499,47 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val index = WeatherLogic.pickApp(all.map { it.key }, all.map { it.label }, s.style.weatherApp)
         if (index != null && runCatching { appRepository.launch(all[index]) }.isSuccess) return
         val place = s.weatherCity?.name ?: "near me"
-        val query = "weather forecast $place"
+        webSearch("weather forecast $place")
+    }
+
+    /** Searches the web in the phone's search app, or in the browser when there is none. */
+    private fun webSearch(query: String) {
         val app = getApplication<Application>()
         val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, query)
         val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=" + Uri.encode(query)))
         runCatching { app.startActivity(search.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
             .onFailure { runCatching { app.startActivity(web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    }
+
+    /**
+     * Runs a search quick action. A call opens the dialer with the number filled in (no call
+     * permission needed), a result is copied, a timer starts in the clock app. Returns home after.
+     */
+    fun runQuickAction(action: QuickAction) {
+        val app = getApplication<Application>()
+        fun start(intent: Intent) = runCatching { app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+        when (action) {
+            is QuickAction.Call -> start(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", action.number, null)))
+            is QuickAction.WebSearch -> webSearch(action.query)
+            is QuickAction.Calc -> {
+                val clipboard = app.getSystemService(ClipboardManager::class.java)
+                clipboard.setPrimaryClip(ClipData.newPlainText("Result", action.result))
+                // The system shows its own copied preview, so no toast; stay in search to keep working.
+                return
+            }
+            is QuickAction.Timer -> {
+                val timer = Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, action.seconds)
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
+                val text = if (start(timer)) {
+                    "Timer set for ${QuickActionLogic.formatDuration(action.seconds)}"
+                } else {
+                    "No clock app takes timers"
+                }
+                Toast.makeText(app, text, Toast.LENGTH_SHORT).show()
+            }
+        }
+        setMode(ListMode.Favorites)
     }
 
     /** Label of the app a weather tap opens now, or null when it falls back to a web forecast. */

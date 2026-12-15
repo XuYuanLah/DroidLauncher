@@ -258,6 +258,11 @@ fun AppsPage(vm: HomeViewModel, settings: HomeSettings) {
     Hint("Most used counts launches from this launcher. The letters still jump to the first app under each letter.")
 
     SectionGap()
+    SectionTitle("Search")
+    SwitchRow("Quick actions", style.quickActions) { v -> vm.updateStyle { it.copy(quickActions = v) } }
+    Hint("Type a phone number to call it, a sum like 12*3 to see the result, \"timer 5m\" to start a timer, or anything to search the web.")
+
+    SectionGap()
     SectionTitle("Hidden apps")
     if (hiddenApps.isEmpty()) {
         Hint("None. Long press an app and choose Hide to keep it out of the A-Z list.")

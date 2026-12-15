@@ -23,7 +23,7 @@ First skeleton:
 - Long press on an app: add or remove favorite, app info, uninstall.
 - Long press on an app: favorite, move up or down (favorites), rename, hide, app info, uninstall.
 - Swipe up opens app search (accent-insensitive, Enter launches the top match); swipe down opens
-  the notification shade.
+  the notification shade; double tap locks once the accessibility service is on.
 - Long press on empty space opens settings, one page per section:
   - Home screen: show, hide and reorder elements; left, center or right; distance from top; row spacing.
   - Clock and date: 12 or 24 hour, seconds, single line or stacked, date format.
@@ -35,6 +35,10 @@ First skeleton:
   - A-Z rail: left or right, letter size, haptics, always visible or only while touched.
   - App icons: system, monochrome (each app's themed layer in the text color), an installed Nova or
     ADW icon pack, or none; size and shape. Long press an app, Change icon, to use your own picture.
+  - Gestures: swipe up, down, left, right and double tap can each search, open the A-Z list, open
+    notifications, lock the screen, open settings, open an app, or do nothing. Locking uses the
+    optional "DroidLauncher gestures" accessibility service, which reads nothing on screen.
+  - Backup and restore: every setting saved to or restored from a text file you choose.
 
 ## Stack
 

@@ -5,7 +5,7 @@ import android.graphics.Bitmap
 import android.provider.AlarmClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -51,15 +51,15 @@ import androidx.compose.ui.unit.dp
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.data.AppListLogic
 import com.xuyuanlah.droidlauncher.data.EventInfo
+import com.xuyuanlah.droidlauncher.data.Gesture
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
 import com.xuyuanlah.droidlauncher.data.InfoLines
 import com.xuyuanlah.droidlauncher.data.NotificationInfo
 import com.xuyuanlah.droidlauncher.data.RailSide
 import com.xuyuanlah.droidlauncher.ui.theme.LocalLook
+import kotlin.math.abs
 
-/** Vertical swipes on the home screen, reported once each gesture passes a short distance. */
-class HomeGestures(val onSwipeUp: () -> Unit, val onSwipeDown: () -> Unit)
 
 /**
  * The single home screen: info lines on top, then the favorites, the full A-Z list or search
@@ -73,7 +73,7 @@ fun HomeScreen(
     mode: ListMode,
     query: String,
     actions: AppActions,
-    gestures: HomeGestures,
+    onGesture: (Gesture) -> Unit,
     backgroundImage: Bitmap?,
     onModeChange: (ListMode) -> Unit,
     onQueryChange: (String) -> Unit,
@@ -120,7 +120,7 @@ fun HomeScreen(
     // Swipes only count on the calm home view; in the lists they scroll.
     val swipesActive = mode == ListMode.Favorites
     val thresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
-    val currentGestures by rememberUpdatedState(gestures)
+    val currentOnGesture by rememberUpdatedState(onGesture)
     val currentSwipesActive by rememberUpdatedState(swipesActive)
     val overscroll = remember { SwipeTracker(thresholdPx) }
     // Drags the favorites list could not use (it is short) arrive here, so a swipe over the list works too.
@@ -128,7 +128,7 @@ fun HomeScreen(
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
                 if (currentSwipesActive && source == NestedScrollSource.UserInput) {
-                    overscroll.add(available.y, currentGestures)
+                    overscroll.add(0f, available.y, currentOnGesture)
                 }
                 return Offset.Zero
             }
@@ -150,16 +150,17 @@ fun HomeScreen(
                     interactionSource = remember { MutableInteractionSource() },
                     indication = null,
                     onClick = {},
+                    onDoubleClick = { if (swipesActive) onGesture(Gesture.DoubleTap) },
                     onLongClick = onOpenSettings,
                 )
                 .pointerInput(Unit) {
-                    detectVerticalDragGestures(
+                    detectDragGestures(
                         onDragEnd = { overscroll.reset() },
                         onDragCancel = { overscroll.reset() },
                     ) { change, dragAmount ->
                         if (currentSwipesActive) {
                             change.consume()
-                            overscroll.add(dragAmount, currentGestures)
+                            overscroll.add(dragAmount.x, dragAmount.y, currentOnGesture)
                         }
                     }
                 }
@@ -246,22 +247,30 @@ fun HomeScreen(
     }
 }
 
-/** Adds up vertical drag distance and fires one swipe per gesture once it passes [thresholdPx]. */
+/** Adds up drag distance and fires one swipe per gesture once either axis passes [thresholdPx]. */
 private class SwipeTracker(private val thresholdPx: Float) {
-    private var total = 0f
+    private var totalX = 0f
+    private var totalY = 0f
     private var fired = false
 
-    fun add(dy: Float, gestures: HomeGestures) {
+    fun add(dx: Float, dy: Float, onGesture: (Gesture) -> Unit) {
         if (fired) return
-        total += dy
-        when {
-            total < -thresholdPx -> { fired = true; gestures.onSwipeUp() }
-            total > thresholdPx -> { fired = true; gestures.onSwipeDown() }
+        totalX += dx
+        totalY += dy
+        val gesture = when {
+            abs(totalY) >= abs(totalX) && totalY < -thresholdPx -> Gesture.SwipeUp
+            abs(totalY) >= abs(totalX) && totalY > thresholdPx -> Gesture.SwipeDown
+            abs(totalX) > abs(totalY) && totalX < -thresholdPx -> Gesture.SwipeLeft
+            abs(totalX) > abs(totalY) && totalX > thresholdPx -> Gesture.SwipeRight
+            else -> return
         }
+        fired = true
+        onGesture(gesture)
     }
 
     fun reset() {
-        total = 0f
+        totalX = 0f
+        totalY = 0f
         fired = false
     }
 }

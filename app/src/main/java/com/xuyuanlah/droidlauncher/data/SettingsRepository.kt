@@ -6,9 +6,13 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
@@ -134,6 +138,42 @@ class SettingsRepository(private val context: Context) {
     }
 
     private fun String?.splitKeys(): List<String> = this?.split(SEPARATOR)?.filter { it.isNotEmpty() } ?: emptyList()
+
+    /** Every setting as a backup file's text. Fonts, the background picture and custom icons are not included. */
+    suspend fun export(): String {
+        val entries = context.dataStore.data.first().asMap().mapNotNull { (key, value) ->
+            val type = when (value) {
+                is Boolean -> 'b'
+                is String -> 's'
+                is Int -> 'i'
+                is Long -> 'l'
+                is Float -> 'f'
+                is Double -> 'd'
+                else -> return@mapNotNull null
+            }
+            BackupCodec.Entry(type, key.name, value.toString())
+        }
+        return BackupCodec.encode(entries)
+    }
+
+    /** Replaces every setting with the backup's. Returns false, changing nothing, when [text] is not a backup. */
+    suspend fun restore(text: String): Boolean {
+        val entries = BackupCodec.decode(text) ?: return false
+        context.dataStore.edit { prefs ->
+            prefs.clear()
+            entries.forEach { e ->
+                when (e.type) {
+                    'b' -> prefs[booleanPreferencesKey(e.key)] = e.value.toBoolean()
+                    's' -> prefs[stringPreferencesKey(e.key)] = e.value
+                    'i' -> prefs[intPreferencesKey(e.key)] = e.value.toInt()
+                    'l' -> prefs[longPreferencesKey(e.key)] = e.value.toLong()
+                    'f' -> prefs[floatPreferencesKey(e.key)] = e.value.toFloat()
+                    'd' -> prefs[doublePreferencesKey(e.key)] = e.value.toDouble()
+                }
+            }
+        }
+        return true
+    }
 
     private companion object {
         // Keys hold '/', '.', '#' and digits, never a newline.

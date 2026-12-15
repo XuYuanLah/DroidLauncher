@@ -16,6 +16,8 @@ import com.xuyuanlah.droidlauncher.data.CalendarRepository
 import com.xuyuanlah.droidlauncher.data.City
 import com.xuyuanlah.droidlauncher.data.EventInfo
 import com.xuyuanlah.droidlauncher.data.FontIds
+import com.xuyuanlah.droidlauncher.data.Gesture
+import com.xuyuanlah.droidlauncher.data.GestureActions
 import com.xuyuanlah.droidlauncher.data.FontRepository
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
@@ -29,8 +31,11 @@ import com.xuyuanlah.droidlauncher.data.WeatherInfo
 import com.xuyuanlah.droidlauncher.data.WeatherLogic
 import com.xuyuanlah.droidlauncher.data.WeatherRepository
 import com.xuyuanlah.droidlauncher.notifications.NotificationPreviewService
+import com.xuyuanlah.droidlauncher.system.LockService
 import com.xuyuanlah.droidlauncher.system.SystemActions
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -51,7 +56,13 @@ import kotlinx.coroutines.launch
 enum class ListMode { Favorites, AllApps, Search }
 
 /** Which runtime grants the info lines have, for the prompts in settings. */
-data class Grants(val calendar: Boolean = false, val notifications: Boolean = false, val location: Boolean = false)
+data class Grants(
+    val calendar: Boolean = false,
+    val notifications: Boolean = false,
+    val location: Boolean = false,
+    /** The accessibility service for lock and shade gestures is on. */
+    val gestures: Boolean = false,
+)
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -173,6 +184,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             calendar = calendarRepository.hasPermission(),
             notifications = NotificationPreviewService.isAccessGranted(app),
             location = weatherRepository.hasLocationPermission(),
+            gestures = LockService.isRunning,
         )
         refreshes.tryEmit(Unit)
     }
@@ -201,6 +213,26 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setHidden(app: AppEntry, hidden: Boolean) {
         viewModelScope.launch { settingsRepository.setHidden(app.key, hidden) }
+    }
+
+    /**
+     * Runs the action the user assigned to [gesture]. Returns true when the launcher's settings
+     * should open, which only the activity can do.
+     */
+    fun runGesture(gesture: Gesture): Boolean {
+        val action = settings.value.style.gestures[gesture] ?: GestureActions.NONE
+        GestureActions.appKey(action)?.let { key ->
+            apps.value.firstOrNull { it.key == key }?.let(::launch)
+            return false
+        }
+        when (action) {
+            GestureActions.SEARCH -> setMode(ListMode.Search)
+            GestureActions.ALL_APPS -> setMode(ListMode.AllApps)
+            GestureActions.NOTIFICATIONS -> expandNotifications()
+            GestureActions.LOCK -> if (!LockService.lock()) LockService.openSettings(getApplication())
+            GestureActions.SETTINGS -> return true
+        }
+        return false
     }
 
     /** Pulls down the notification shade, as a swipe down does on most launchers. */
@@ -278,6 +310,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun resetIcon(app: AppEntry) {
         appRepository.icons.clearCustom(app)
         _iconVersion.value++
+    }
+
+    /** Writes every setting to [uri] (a file the user created through the system picker). */
+    suspend fun backup(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val text = settingsRepository.export()
+        runCatching {
+            getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) }
+        }.getOrNull() != null
+    }
+
+    /** Replaces every setting with those in the backup at [uri]. */
+    suspend fun restore(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val text = runCatching {
+            getApplication<Application>().contentResolver.openInputStream(uri)?.use { it.readBytes().decodeToString() }
+        }.getOrNull() ?: return@withContext false
+        settingsRepository.restore(text)
     }
 
     fun toggleFavorite(app: AppEntry) {

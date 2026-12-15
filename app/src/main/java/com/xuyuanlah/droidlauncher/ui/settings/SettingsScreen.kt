@@ -40,6 +40,8 @@ enum class SettingsPage(val title: String) {
     Apps("Favorites and app list"),
     Rail("A-Z rail"),
     Icons("App icons"),
+    Gestures("Gestures"),
+    Backup("Backup and restore"),
 }
 
 /**
@@ -94,6 +96,8 @@ fun SettingsScreen(
                         SettingsPage.Apps to "${style.favoriteSlots} favorite slots, ${settings.hidden.size} hidden",
                         SettingsPage.Rail to "${style.railSide.label} side",
                         SettingsPage.Icons to style.iconStyle.label,
+                        SettingsPage.Gestures to "Swipes and double tap",
+                        SettingsPage.Backup to "Save or restore all settings as a file",
                     )
                     SettingsPage.entries.forEach { entry ->
                         NavRow(entry.title, summaries[entry]) { page = entry }
@@ -109,6 +113,8 @@ fun SettingsScreen(
                 SettingsPage.Apps -> AppsPage(vm, settings)
                 SettingsPage.Rail -> RailPage(vm, settings)
                 SettingsPage.Icons -> IconsPage(vm, settings)
+                SettingsPage.Gestures -> GesturesPage(vm, settings)
+                SettingsPage.Backup -> BackupPage(vm)
             }
         }
     }

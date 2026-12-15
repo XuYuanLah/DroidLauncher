@@ -34,6 +34,43 @@ enum class IconShape(val label: String) {
     Square("Square"),
 }
 
+/**
+ * What a home screen gesture does. Stored as a short string: "none", "search", "apps",
+ * "notifications", "lock", "settings", or "app:<app key>".
+ */
+object GestureActions {
+    const val NONE = "none"
+    const val SEARCH = "search"
+    const val ALL_APPS = "apps"
+    const val NOTIFICATIONS = "notifications"
+    const val LOCK = "lock"
+    const val SETTINGS = "settings"
+    const val APP_PREFIX = "app:"
+
+    val BUILT_IN = linkedMapOf(
+        NONE to "Nothing",
+        SEARCH to "Search apps",
+        ALL_APPS to "Open the A-Z list",
+        NOTIFICATIONS to "Open notifications",
+        LOCK to "Lock the screen",
+        SETTINGS to "Open launcher settings",
+    )
+
+    fun app(key: String) = APP_PREFIX + key
+
+    fun appKey(action: String): String? = action.takeIf { it.startsWith(APP_PREFIX) }?.removePrefix(APP_PREFIX)
+
+    fun isValid(action: String) = action in BUILT_IN || (appKey(action)?.isNotEmpty() == true)
+}
+
+enum class Gesture(val label: String) {
+    SwipeUp("Swipe up"),
+    SwipeDown("Swipe down"),
+    SwipeLeft("Swipe left"),
+    SwipeRight("Swipe right"),
+    DoubleTap("Double tap"),
+}
+
 /** The home screen parts that can be reordered. Weather shares the date's line; favorites stay last. */
 val ORDERABLE_ELEMENTS = listOf(HomeElement.Clock, HomeElement.Date, HomeElement.NextEvent, HomeElement.Notification)
 
@@ -86,8 +123,18 @@ data class Style(
     val iconPack: String? = null,
     val iconSize: Int = 32,
     val iconShape: IconShape = IconShape.Original,
+
+    val gestures: Map<Gesture, String> = DEFAULT_GESTURES,
 ) {
     companion object {
+        val DEFAULT_GESTURES = mapOf(
+            Gesture.SwipeUp to GestureActions.SEARCH,
+            Gesture.SwipeDown to GestureActions.NOTIFICATIONS,
+            Gesture.SwipeLeft to GestureActions.NONE,
+            Gesture.SwipeRight to GestureActions.NONE,
+            Gesture.DoubleTap to GestureActions.LOCK,
+        )
+
         val DATE_FORMATS = listOf("EEE, d MMM", "EEEE, d MMMM", "EEE d/M", "EEE M/d", "yyyy-MM-dd")
     }
 }
@@ -166,7 +213,7 @@ object StyleCodec {
         "iconPack" to (s.iconPack ?: ""),
         "iconSize" to "${s.iconSize}",
         "iconShape" to s.iconShape.name,
-    )
+    ) + Gesture.entries.associate { "gesture.${it.name}" to (s.gestures[it] ?: GestureActions.NONE) }
 
     fun fromMap(m: Map<String, String>): Style {
         val d = Style()
@@ -209,6 +256,9 @@ object StyleCodec {
             iconPack = m["iconPack"]?.takeIf { it.isNotBlank() },
             iconSize = int("iconSize", d.iconSize, 16..64),
             iconShape = enumOr(m["iconShape"], d.iconShape),
+            gestures = Gesture.entries.associateWith { g ->
+                m["gesture.${g.name}"]?.takeIf(GestureActions::isValid) ?: d.gestures.getValue(g)
+            },
         )
     }
 

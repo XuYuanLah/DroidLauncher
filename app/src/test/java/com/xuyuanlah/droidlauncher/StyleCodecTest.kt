@@ -70,4 +70,13 @@ class StyleCodecTest {
         assertNull(com.xuyuanlah.droidlauncher.data.IconPackLogic.component("ComponentInfo{broken}"))
         assertNull(com.xuyuanlah.droidlauncher.data.IconPackLogic.component(":CALENDAR"))
     }
+
+    @Test
+    fun gestures_roundTripAndRejectUnknown() {
+        val gestures = Style.DEFAULT_GESTURES + (com.xuyuanlah.droidlauncher.data.Gesture.SwipeLeft to "app:com.a/com.a.Main#0")
+        val style = Style(gestures = gestures)
+        assertEquals(style, StyleCodec.decode(StyleCodec.encode(style)))
+        val bad = StyleCodec.decode("gesture.DoubleTap=explode")
+        assertEquals("lock", bad.gestures[com.xuyuanlah.droidlauncher.data.Gesture.DoubleTap])
+    }
 }

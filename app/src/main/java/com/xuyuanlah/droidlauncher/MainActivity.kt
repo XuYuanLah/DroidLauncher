@@ -26,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.ui.home.AppActions
-import com.xuyuanlah.droidlauncher.ui.home.HomeGestures
 import com.xuyuanlah.droidlauncher.ui.home.HomeScreen
 import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
 import com.xuyuanlah.droidlauncher.ui.home.ListMode
@@ -100,12 +99,6 @@ class MainActivity : ComponentActivity() {
                         hasCustomIcon = viewModel.appRepository.icons::hasCustom,
                     )
                 }
-                val gestures = remember {
-                    HomeGestures(
-                        onSwipeUp = { viewModel.setMode(ListMode.Search) },
-                        onSwipeDown = { viewModel.expandNotifications() },
-                    )
-                }
 
                 if (showSettings) {
                     SettingsScreen(
@@ -122,7 +115,7 @@ class MainActivity : ComponentActivity() {
                         mode = mode,
                         query = query,
                         actions = actions,
-                        gestures = gestures,
+                        onGesture = { gesture -> if (viewModel.runGesture(gesture)) showSettings = true },
                         backgroundImage = backgroundImage,
                         onModeChange = viewModel::setMode,
                         onQueryChange = viewModel::setQuery,

@@ -16,12 +16,15 @@ import com.xuyuanlah.droidlauncher.data.BackgroundRepository
 import com.xuyuanlah.droidlauncher.data.CalendarRepository
 import com.xuyuanlah.droidlauncher.data.City
 import com.xuyuanlah.droidlauncher.data.EventInfo
+import com.xuyuanlah.droidlauncher.data.FolderLogic
 import com.xuyuanlah.droidlauncher.data.FontIds
 import com.xuyuanlah.droidlauncher.data.Gesture
 import com.xuyuanlah.droidlauncher.data.GestureActions
 import com.xuyuanlah.droidlauncher.data.FontRepository
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
+import com.xuyuanlah.droidlauncher.data.MusicInfo
+import com.xuyuanlah.droidlauncher.data.MusicRepository
 import com.xuyuanlah.droidlauncher.data.IconPack
 import com.xuyuanlah.droidlauncher.data.InfoLines
 import com.xuyuanlah.droidlauncher.data.NotificationInfo
@@ -73,6 +76,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val weatherRepository = WeatherRepository(application)
     val fontRepository = FontRepository(application)
     private val backgroundRepository = BackgroundRepository(application)
+    private val musicRepository = MusicRepository(application)
 
     val settings: StateFlow<HomeSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, HomeSettings())
@@ -96,7 +100,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    /** Hidden apps, for the list in settings where they can be shown again. */
+    /** Every app, hidden ones included: search still finds apps that are hidden from the A-Z list. */
+    val searchableApps: StateFlow<List<AppEntry>> = allApps
+
+    /** Hidden apps, for the list in settings where they can be opened or shown again. */
     val hiddenApps: StateFlow<List<AppEntry>> = combine(allApps, settings) { all, s -> all.filter { it.key in s.hidden } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
@@ -171,13 +178,24 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** Sessions are read only while the music line is on and Notification access is granted. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val music = combine(
+        settings.map { HomeElement.Music in it.visible }.distinctUntilChanged(),
+        grants.map { it.notifications }.distinctUntilChanged(),
+    ) { on, granted -> on && granted }
+        .distinctUntilChanged()
+        .flatMapLatest { active -> if (active) musicRepository.music() else flowOf<MusicInfo?>(null) }
+
     val info: StateFlow<InfoLines> = combine(
         nextEvent,
         weather,
         NotificationPreviewService.preview,
+        music,
         settings,
-    ) { event, weather, note, s ->
+    ) { event, weather, note, track, s ->
         InfoLines(
+            music = track,
             weather = weather,
             nextEvent = event,
             notification = note?.takeIf { HomeElement.Notification in s.visible },
@@ -218,6 +236,30 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsRepository.setNotificationBlocked(packageName, blocked) }
     }
 
+    /** Creates a folder, optionally with [firstApp] in it, and returns its id. */
+    fun createFolder(name: String, firstApp: AppEntry? = null): String {
+        val id = FolderLogic.newId(settings.value.folders, System.currentTimeMillis())
+        viewModelScope.launch { settingsRepository.updateFolders { FolderLogic.create(it, id, name, firstApp?.key) } }
+        return id
+    }
+
+    fun renameFolder(id: String, name: String) {
+        viewModelScope.launch { settingsRepository.updateFolders { FolderLogic.rename(it, id, name) } }
+    }
+
+    fun deleteFolder(id: String) {
+        viewModelScope.launch { settingsRepository.deleteFolder(id) }
+    }
+
+    fun setInFolder(id: String, app: AppEntry, inside: Boolean) {
+        viewModelScope.launch { settingsRepository.updateFolders { FolderLogic.setApp(it, id, app.key, inside) } }
+    }
+
+    /** Puts a folder among the favorites, or takes it out. */
+    fun toggleFolderFavorite(id: String) {
+        viewModelScope.launch { settingsRepository.toggleFavorite(FolderLogic.favoriteKey(id)) }
+    }
+
     fun dismissWelcome() {
         viewModelScope.launch { settingsRepository.setOnboarded() }
     }
@@ -256,6 +298,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /** Pulls down the notification shade, as a swipe down does on most launchers. */
     fun expandNotifications() = SystemActions.expandNotifications(getApplication())
+
+    fun musicPlayPause() = musicRepository.playPause()
+
+    fun musicNext() = musicRepository.next()
+
+    fun musicPrevious() = musicRepository.previous()
+
+    fun openPlayer() = musicRepository.openPlayer()
 
     fun openEvent(event: EventInfo) = calendarRepository.open(event)
 

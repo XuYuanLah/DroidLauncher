@@ -9,6 +9,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -31,6 +36,8 @@ import com.xuyuanlah.droidlauncher.data.AppSort
 import com.xuyuanlah.droidlauncher.data.BackgroundKind
 import com.xuyuanlah.droidlauncher.data.City
 import com.xuyuanlah.droidlauncher.data.ClockStyle
+import com.xuyuanlah.droidlauncher.data.Folder
+import com.xuyuanlah.droidlauncher.data.FolderLogic
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
 import com.xuyuanlah.droidlauncher.data.IconShape
@@ -41,6 +48,7 @@ import com.xuyuanlah.droidlauncher.data.ThemeMode
 import com.xuyuanlah.droidlauncher.data.moveElement
 import com.xuyuanlah.droidlauncher.notifications.NotificationPreviewService
 import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
+import com.xuyuanlah.droidlauncher.ui.home.NameDialog
 import kotlinx.coroutines.launch
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -70,7 +78,7 @@ fun HomePage(vm: HomeViewModel, settings: HomeSettings) {
                     element == HomeElement.Weather && settings.weatherCity == null && !grants.location ->
                         request(Manifest.permission.ACCESS_COARSE_LOCATION)
                     element == HomeElement.NextEvent && !grants.calendar -> request(Manifest.permission.READ_CALENDAR)
-                    element == HomeElement.Notification && !grants.notifications ->
+                    (element == HomeElement.Notification || element == HomeElement.Music) && !grants.notifications ->
                         NotificationPreviewService.openAccessSettings(context)
                 }
             }
@@ -87,6 +95,9 @@ fun HomePage(vm: HomeViewModel, settings: HomeSettings) {
         }
         if (on && element == HomeElement.Notification && !grants.notifications) {
             NotificationGrantRow()
+        }
+        if (on && element == HomeElement.Music && !grants.notifications) {
+            NotificationGrantRow("Music controls read what's playing through Notification access.")
         }
     }
 
@@ -120,10 +131,10 @@ fun HomePage(vm: HomeViewModel, settings: HomeSettings) {
 }
 
 @Composable
-private fun NotificationGrantRow() {
+private fun NotificationGrantRow(lead: String = "Needs Notification access.") {
     val context = LocalContext.current
     GrantRow(
-        "Needs Notification access. If Android says the setting is restricted, open App info, " +
+        "$lead If Android says the setting is restricted, open App info, " +
             "tap the menu and choose Allow restricted settings, then try again.",
         "Open",
     ) { NotificationPreviewService.openAccessSettings(context) }
@@ -243,11 +254,22 @@ fun AppsPage(vm: HomeViewModel, settings: HomeSettings) {
 
     HorizontalDivider(Modifier.padding(vertical = 12.dp))
     SectionTitle("Hidden apps")
-    if (hiddenApps.isEmpty()) Hint("None. Long press an app and choose Hide to keep it out of the list and search.")
+    if (hiddenApps.isEmpty()) {
+        Hint("None. Long press an app and choose Hide to keep it out of the A-Z list.")
+    } else {
+        Hint("Hidden apps stay out of the A-Z list but still come up in search. Tap one here to open it.")
+    }
     hiddenApps.forEach { app ->
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(app.label, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            TextButton(onClick = { vm.setHidden(app, false) }) { Text("Show") }
+            Text(
+                app.label,
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable { vm.launch(app) }
+                    .padding(vertical = 10.dp),
+            )
+            TextButton(onClick = { vm.setHidden(app, false) }) { Text("Unhide") }
         }
     }
 }
@@ -289,6 +311,60 @@ fun IconsPage(vm: HomeViewModel, settings: HomeSettings) {
     SectionTitle("Shape")
     ChoiceRows(IconShape.entries, style.iconShape, { it.label }) { shape -> vm.updateStyle { it.copy(iconShape = shape) } }
     Hint("Long press an app and choose Change icon to use your own picture for it.")
+}
+
+@Composable
+fun FoldersPage(vm: HomeViewModel, settings: HomeSettings) {
+    val all by vm.searchableApps.collectAsStateWithLifecycle()
+    var creating by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf<Folder?>(null) }
+    var editing by remember { mutableStateOf<String?>(null) }
+
+    if (settings.folders.isEmpty()) Hint("No folders yet. Folders show at the top of the A-Z list and can be added to favorites.")
+    settings.folders.forEach { folder ->
+        val favorite = FolderLogic.favoriteKey(folder.id) in settings.favorites
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            Text(folder.name, style = MaterialTheme.typography.bodyLarge)
+            Hint("${folder.apps.size} apps" + if (favorite) ", in favorites" else "")
+            Row {
+                TextButton(onClick = { editing = folder.id }) { Text("Apps") }
+                TextButton(onClick = { renaming = folder }) { Text("Rename") }
+                TextButton(onClick = { vm.toggleFolderFavorite(folder.id) }) { Text(if (favorite) "Unfavorite" else "Favorite") }
+                TextButton(onClick = { vm.deleteFolder(folder.id) }) { Text("Delete") }
+            }
+        }
+    }
+    TextButton(onClick = { creating = true }) { Text("New folder") }
+    Hint("You can also long press any app and choose Add to folder.")
+
+    if (creating) {
+        NameDialog("New folder", "", onSave = { name -> editing = vm.createFolder(name); creating = false }, onDismiss = { creating = false })
+    }
+    renaming?.let { folder ->
+        NameDialog("Rename folder", folder.name, onSave = { vm.renameFolder(folder.id, it); renaming = null }, onDismiss = { renaming = null })
+    }
+    editing?.let { id ->
+        val members = settings.folders.firstOrNull { it.id == id }?.apps.orEmpty()
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Apps in folder") },
+            text = {
+                Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
+                    all.forEach { app ->
+                        val inside = app.key in members
+                        Row(
+                            Modifier.fillMaxWidth().clickable { vm.setInFolder(id, app, !inside) },
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Checkbox(checked = inside, onCheckedChange = { vm.setInFolder(id, app, it) })
+                            Text(app.label, style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { editing = null }) { Text("Done") } },
+        )
+    }
 }
 
 /** Current location or a fixed city, found by name through Open-Meteo geocoding. */

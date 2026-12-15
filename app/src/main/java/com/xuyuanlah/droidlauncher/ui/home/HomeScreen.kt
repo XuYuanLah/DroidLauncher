@@ -52,6 +52,8 @@ import androidx.compose.ui.unit.dp
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.data.AppListLogic
 import com.xuyuanlah.droidlauncher.data.EventInfo
+import com.xuyuanlah.droidlauncher.data.Folder
+import com.xuyuanlah.droidlauncher.data.FolderLogic
 import com.xuyuanlah.droidlauncher.data.Gesture
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
@@ -62,6 +64,19 @@ import com.xuyuanlah.droidlauncher.ui.theme.LocalLook
 import kotlin.math.abs
 
 
+/** One row of the list area: an app or a folder. [key] is unique across both. */
+sealed interface HomeItem {
+    val key: String
+
+    data class AppItem(val app: AppEntry) : HomeItem {
+        override val key: String get() = app.key
+    }
+
+    data class FolderItem(val folder: Folder, val apps: List<AppEntry>) : HomeItem {
+        override val key: String get() = FolderLogic.favoriteKey(folder.id)
+    }
+}
+
 /**
  * The single home screen: info lines on top, then the favorites, the full A-Z list or search
  * results, with the letter rail on the right edge. The list swaps in place; there is no separate drawer.
@@ -69,6 +84,9 @@ import kotlin.math.abs
 @Composable
 fun HomeScreen(
     apps: List<AppEntry>,
+    /** Every app including hidden ones; search and folders use it. */
+    searchableApps: List<AppEntry>,
+    folderActions: FolderActions,
     settings: HomeSettings,
     info: InfoLines,
     mode: ListMode,
@@ -87,6 +105,7 @@ fun HomeScreen(
     onOpenEvent: (EventInfo) -> Unit,
     onOpenNotification: (NotificationInfo) -> Unit,
     onDismissNotification: (NotificationInfo) -> Unit,
+    musicControls: MusicControls,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -95,15 +114,26 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     var railSelection by remember { mutableStateOf<Char?>(null) }
 
-    val byKey = remember(apps) { apps.associateBy { it.key } }
-    val favorites = remember(settings.favorites, byKey, style.favoriteSlots) {
-        settings.favorites.mapNotNull { byKey[it] }.take(style.favoriteSlots)
+    val byKey = remember(searchableApps) { searchableApps.associateBy { it.key } }
+    val folderItems = remember(settings.folders, byKey) {
+        settings.folders.map { f -> HomeItem.FolderItem(f, f.apps.mapNotNull { byKey[it] }) }
     }
+    val favorites = remember(settings.favorites, byKey, folderItems, style.favoriteSlots) {
+        settings.favorites.mapNotNull { key ->
+            FolderLogic.idFromFavorite(key)?.let { id -> folderItems.firstOrNull { it.folder.id == id } }
+                ?: byKey[key]?.let { HomeItem.AppItem(it) }
+        }.take(style.favoriteSlots)
+    }
+    // Folders sit above the A-Z apps; the rail's letter jumps skip past them.
+    val allItems = remember(apps, folderItems) { folderItems + apps.map { HomeItem.AppItem(it) } }
     val sections = remember(apps) { apps.map { AppListLogic.sectionOf(it.label) } }
-    val results = remember(apps, query) { AppListLogic.search(apps, query) { it.label } }
-    val shown = when (mode) {
+    // Search covers hidden apps too: hiding only keeps an app out of the A-Z list.
+    val results = remember(searchableApps, query) {
+        AppListLogic.search(searchableApps, query) { it.label }.map { HomeItem.AppItem(it) }
+    }
+    val shown: List<HomeItem> = when (mode) {
         ListMode.Favorites -> favorites
-        ListMode.AllApps -> apps
+        ListMode.AllApps -> allItems
         ListMode.Search -> results
     }
     val canAddFavorite = settings.favorites.size < style.favoriteSlots
@@ -120,7 +150,7 @@ fun HomeScreen(
         val letter = railSelection ?: return@LaunchedEffect
         if (mode != ListMode.AllApps || letter == FAVORITES_SYMBOL) return@LaunchedEffect
         // Works for A-Z and most-used order alike: jump to the first app under that letter or the next one.
-        AppListLogic.indexForLetterAnyOrder(sections, letter)?.let { listState.scrollToItem(it) }
+        AppListLogic.indexForLetterAnyOrder(sections, letter)?.let { listState.scrollToItem(it + folderItems.size) }
     }
 
     // Swipes only count on the calm home view; in the lists they scroll.
@@ -233,17 +263,30 @@ fun HomeScreen(
                             Text("No apps match.", style = look.info.copy(color = look.dimText))
                         }
                         LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f)) {
-                            itemsIndexed(shown, key = { _, app -> app.key }) { index, app ->
-                                AppRow(
-                                    app = app,
-                                    actions = actions,
-                                    isFavorite = app.key in settings.favorites,
-                                    canAddFavorite = canAddFavorite,
-                                    favoriteIndex = if (mode == ListMode.Favorites) index else null,
-                                    favoriteCount = favorites.size,
-                                    showIcon = mode != ListMode.Favorites || style.favoriteIcons,
-                                    showLabel = mode != ListMode.Favorites || style.favoriteLabels,
-                                )
+                            itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
+                                when (item) {
+                                    is HomeItem.AppItem -> AppRow(
+                                        app = item.app,
+                                        actions = actions,
+                                        isFavorite = item.key in settings.favorites,
+                                        canAddFavorite = canAddFavorite,
+                                        favoriteIndex = if (mode == ListMode.Favorites) index else null,
+                                        favoriteCount = favorites.size,
+                                        showIcon = mode != ListMode.Favorites || style.favoriteIcons,
+                                        showLabel = mode != ListMode.Favorites || style.favoriteLabels,
+                                        folders = settings.folders,
+                                    )
+                                    is HomeItem.FolderItem -> FolderRow(
+                                        folder = item.folder,
+                                        apps = item.apps,
+                                        actions = actions,
+                                        folderActions = folderActions,
+                                        isFavorite = item.key in settings.favorites,
+                                        canAddFavorite = canAddFavorite,
+                                        allFolders = settings.folders,
+                                        showLabel = mode != ListMode.Favorites || style.favoriteLabels,
+                                    )
+                                }
                             }
                         }
                     }

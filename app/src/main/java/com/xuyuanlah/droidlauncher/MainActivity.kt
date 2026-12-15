@@ -26,9 +26,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.ui.home.AppActions
+import com.xuyuanlah.droidlauncher.ui.home.FolderActions
 import com.xuyuanlah.droidlauncher.ui.home.HomeScreen
 import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
 import com.xuyuanlah.droidlauncher.ui.home.ListMode
+import com.xuyuanlah.droidlauncher.ui.home.MusicControls
 import com.xuyuanlah.droidlauncher.ui.settings.SettingsScreen
 import com.xuyuanlah.droidlauncher.ui.theme.DroidLauncherTheme
 import com.xuyuanlah.droidlauncher.ui.theme.rememberLook
@@ -90,6 +92,8 @@ class MainActivity : ComponentActivity() {
                         moveFavorite = viewModel::moveFavorite,
                         rename = viewModel::rename,
                         hide = { viewModel.setHidden(it, true) },
+                        unhide = { viewModel.setHidden(it, false) },
+                        isHidden = { it.key in viewModel.settings.value.hidden },
                         appInfo = viewModel.appRepository::openAppInfo,
                         changeIcon = { app ->
                             iconTarget = app
@@ -97,6 +101,26 @@ class MainActivity : ComponentActivity() {
                         },
                         resetIcon = viewModel::resetIcon,
                         hasCustomIcon = viewModel.appRepository.icons::hasCustom,
+                        addToFolder = { app, id -> viewModel.setInFolder(id, app, true) },
+                        newFolderWith = { app, name -> viewModel.createFolder(name, app) },
+                        removeFromFolder = { app, id -> viewModel.setInFolder(id, app, false) },
+                    )
+                }
+
+                val searchableApps by viewModel.searchableApps.collectAsStateWithLifecycle()
+                val folderActions = remember {
+                    FolderActions(
+                        toggleFavorite = { viewModel.toggleFolderFavorite(it.id) },
+                        rename = { folder, name -> viewModel.renameFolder(folder.id, name) },
+                        delete = { viewModel.deleteFolder(it.id) },
+                    )
+                }
+                val musicControls = remember {
+                    MusicControls(
+                        onPlayPause = viewModel::musicPlayPause,
+                        onNext = viewModel::musicNext,
+                        onPrevious = viewModel::musicPrevious,
+                        onOpen = viewModel::openPlayer,
                     )
                 }
 
@@ -110,6 +134,8 @@ class MainActivity : ComponentActivity() {
                 } else {
                     HomeScreen(
                         apps = apps,
+                        searchableApps = searchableApps,
+                        folderActions = folderActions,
                         settings = settings,
                         info = info,
                         mode = mode,
@@ -128,6 +154,7 @@ class MainActivity : ComponentActivity() {
                         onOpenEvent = viewModel::openEvent,
                         onOpenNotification = viewModel::openNotification,
                         onDismissNotification = viewModel::dismissNotification,
+                        musicControls = musicControls,
                     )
                 }
             }

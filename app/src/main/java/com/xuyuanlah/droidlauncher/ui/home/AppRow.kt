@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xuyuanlah.droidlauncher.data.Align
 import com.xuyuanlah.droidlauncher.data.AppEntry
+import com.xuyuanlah.droidlauncher.data.Folder
 import com.xuyuanlah.droidlauncher.data.IconShape
 import com.xuyuanlah.droidlauncher.data.IconStyle
 import com.xuyuanlah.droidlauncher.ui.theme.LocalLook
@@ -55,7 +56,14 @@ fun AppRow(
     favoriteCount: Int = 0,
     showIcon: Boolean = true,
     showLabel: Boolean = true,
+    /** Folders the app can be added to from its menu. */
+    folders: List<Folder> = emptyList(),
+    /** The folder this row is shown inside, for the "Remove from folder" item. */
+    inFolder: String? = null,
+    /** Called after the app is launched, so a folder popup can close. */
+    onLaunched: () -> Unit = {},
 ) {
+    var pickingFolder by remember { mutableStateOf(false) }
     val look = LocalLook.current
     val iconSize = look.style.iconSize.dp
     var menuOpen by remember { mutableStateOf(false) }
@@ -76,7 +84,7 @@ fun AppRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .combinedClickable(onClick = { actions.launch(app) }, onLongClick = { menuOpen = true })
+                .combinedClickable(onClick = { actions.launch(app); onLaunched() }, onLongClick = { menuOpen = true })
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = when (look.style.align) {
@@ -122,11 +130,23 @@ fun AppRow(
                 DropdownMenuItem(text = { Text("Move down") }, onClick = { menuOpen = false; actions.moveFavorite(app, 1) })
             }
             DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; renaming = true })
+            if (inFolder != null) {
+                DropdownMenuItem(
+                    text = { Text("Remove from folder") },
+                    onClick = { menuOpen = false; actions.removeFromFolder(app, inFolder) },
+                )
+            } else {
+                DropdownMenuItem(text = { Text("Add to folder") }, onClick = { menuOpen = false; pickingFolder = true })
+            }
             DropdownMenuItem(text = { Text("Change icon") }, onClick = { menuOpen = false; actions.changeIcon(app) })
             if (actions.hasCustomIcon(app)) {
                 DropdownMenuItem(text = { Text("Reset icon") }, onClick = { menuOpen = false; actions.resetIcon(app) })
             }
-            DropdownMenuItem(text = { Text("Hide") }, onClick = { menuOpen = false; actions.hide(app) })
+            if (actions.isHidden(app)) {
+                DropdownMenuItem(text = { Text("Unhide") }, onClick = { menuOpen = false; actions.unhide(app) })
+            } else {
+                DropdownMenuItem(text = { Text("Hide from A-Z list") }, onClick = { menuOpen = false; actions.hide(app) })
+            }
             DropdownMenuItem(text = { Text("App info") }, onClick = { menuOpen = false; actions.appInfo(app) })
             if (actions.isMainProfile(app)) {
                 DropdownMenuItem(
@@ -140,6 +160,15 @@ fun AppRow(
                 )
             }
         }
+    }
+
+    if (pickingFolder) {
+        FolderPickDialog(
+            folders = folders,
+            onPick = { id -> actions.addToFolder(app, id); pickingFolder = false },
+            onCreate = { name -> actions.newFolderWith(app, name); pickingFolder = false },
+            onDismiss = { pickingFolder = false },
+        )
     }
 
     if (renaming) {

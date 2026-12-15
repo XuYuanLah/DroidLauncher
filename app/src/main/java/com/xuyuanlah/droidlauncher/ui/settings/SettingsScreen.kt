@@ -38,6 +38,7 @@ enum class SettingsPage(val title: String) {
     Colors("Colors and theme"),
     Background("Background"),
     Apps("Favorites and app list"),
+    Folders("Folders"),
     Rail("A-Z rail"),
     Icons("App icons"),
     Gestures("Gestures"),
@@ -84,7 +85,7 @@ fun SettingsScreen(
                         TextButton(onClick = onRequestDefaultHome) { Text("Set DroidLauncher as the default home app") }
                     }
                     val summaries = mapOf(
-                        SettingsPage.Home to "Show, hide and order elements; alignment and position",
+                        SettingsPage.Home to "Show, hide and order elements (incl. music controls); alignment and position",
                         SettingsPage.Clock to if (settings.use24Hour) "24-hour" else "12-hour",
                         SettingsPage.Weather to (settings.weatherCity?.name ?: "Current location") +
                             if (settings.weatherFahrenheit) ", °F" else ", °C",
@@ -94,6 +95,7 @@ fun SettingsScreen(
                         SettingsPage.Colors to style.themeMode.label,
                         SettingsPage.Background to style.background.label,
                         SettingsPage.Apps to "${style.favoriteSlots} favorite slots, ${settings.hidden.size} hidden",
+                        SettingsPage.Folders to "${settings.folders.size} folders",
                         SettingsPage.Rail to "${style.railSide.label} side",
                         SettingsPage.Icons to style.iconStyle.label,
                         SettingsPage.Gestures to "Swipes and double tap",
@@ -111,6 +113,7 @@ fun SettingsScreen(
                 SettingsPage.Colors -> ColorsPage(vm, settings)
                 SettingsPage.Background -> BackgroundPage(vm, settings)
                 SettingsPage.Apps -> AppsPage(vm, settings)
+                SettingsPage.Folders -> FoldersPage(vm, settings)
                 SettingsPage.Rail -> RailPage(vm, settings)
                 SettingsPage.Icons -> IconsPage(vm, settings)
                 SettingsPage.Gestures -> GesturesPage(vm, settings)

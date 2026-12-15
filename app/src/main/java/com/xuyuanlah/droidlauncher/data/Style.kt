@@ -74,7 +74,8 @@ enum class Gesture(val label: String) {
 }
 
 /** The home screen parts that can be reordered. Weather shares the date's line; favorites stay last. */
-val ORDERABLE_ELEMENTS = listOf(HomeElement.Clock, HomeElement.Date, HomeElement.NextEvent, HomeElement.Notification)
+val ORDERABLE_ELEMENTS =
+    listOf(HomeElement.Clock, HomeElement.Date, HomeElement.NextEvent, HomeElement.Notification, HomeElement.Music)
 
 /** Font id, size in sp and weight (100 to 900) for one kind of text. */
 data class TextSpec(val font: String, val size: Int, val weight: Int)

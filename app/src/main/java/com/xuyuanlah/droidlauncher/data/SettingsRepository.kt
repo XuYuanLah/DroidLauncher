@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.map
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
 data class HomeSettings(
-    val visible: Set<HomeElement> = HomeElement.entries.toSet(),
+    val visible: Set<HomeElement> = HomeElement.entries.filter { it.onByDefault }.toSet(),
     val use24Hour: Boolean = true,
     val favorites: List<String> = emptyList(),
     /** Notification preview shows sender and message; off shows the app name only. */
@@ -37,6 +37,7 @@ data class HomeSettings(
     val notificationBlocked: Set<String> = emptySet(),
     /** The first-run welcome card was dismissed. */
     val onboarded: Boolean = false,
+    val folders: List<Folder> = emptyList(),
 )
 
 /**
@@ -53,6 +54,7 @@ class SettingsRepository(private val context: Context) {
     private val launchCountsKey = stringPreferencesKey("launch_counts")
     private val notificationBlockedKey = stringPreferencesKey("notification_blocked")
     private val onboardedKey = booleanPreferencesKey("onboarded")
+    private val foldersKey = stringPreferencesKey("folders")
     private val renamesKey = stringPreferencesKey("renames")
     private val hiddenKey = stringPreferencesKey("hidden")
     private val weatherFahrenheitKey = booleanPreferencesKey("weather_fahrenheit")
@@ -62,7 +64,7 @@ class SettingsRepository(private val context: Context) {
 
     val settings: Flow<HomeSettings> = context.dataStore.data.map { prefs ->
         HomeSettings(
-            visible = HomeElement.entries.filter { prefs[visibleKey(it)] ?: true }.toSet(),
+            visible = HomeElement.entries.filter { prefs[visibleKey(it)] ?: it.onByDefault }.toSet(),
             use24Hour = prefs[use24HourKey] ?: true,
             favorites = prefs[favoritesKey].splitKeys(),
             renames = AppListLogic.decodeRenames(prefs[renamesKey]),
@@ -71,6 +73,7 @@ class SettingsRepository(private val context: Context) {
             launchCounts = AppListLogic.decodeCounts(prefs[launchCountsKey]),
             notificationBlocked = prefs[notificationBlockedKey].splitKeys().toSet(),
             onboarded = prefs[onboardedKey] ?: false,
+            folders = FolderLogic.decode(prefs[foldersKey]),
             notificationContent = prefs[notificationContentKey] ?: true,
             weatherFahrenheit = prefs[weatherFahrenheitKey] ?: false,
             weatherCity = prefs[cityNameKey]?.let { name ->
@@ -132,6 +135,19 @@ class SettingsRepository(private val context: Context) {
             val current = prefs[notificationBlockedKey].splitKeys()
             prefs[notificationBlockedKey] =
                 (if (blocked) current + packageName else current - packageName).distinct().joinToString(SEPARATOR)
+        }
+    }
+
+    /** Applies [change] to the folders in one edit. */
+    suspend fun updateFolders(change: (List<Folder>) -> List<Folder>) {
+        context.dataStore.edit { prefs -> prefs[foldersKey] = FolderLogic.encode(change(FolderLogic.decode(prefs[foldersKey]))) }
+    }
+
+    /** Deletes a folder and takes it out of the favorites. Its apps stay installed and listed. */
+    suspend fun deleteFolder(id: String) {
+        context.dataStore.edit { prefs ->
+            prefs[foldersKey] = FolderLogic.encode(FolderLogic.delete(FolderLogic.decode(prefs[foldersKey]), id))
+            prefs[favoritesKey] = (prefs[favoritesKey].splitKeys() - FolderLogic.favoriteKey(id)).joinToString(SEPARATOR)
         }
     }
 

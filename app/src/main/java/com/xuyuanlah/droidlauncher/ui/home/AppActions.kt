@@ -14,9 +14,16 @@ class AppActions(
     /** A blank or null label restores the app's own name. */
     val rename: (AppEntry, String?) -> Unit,
     val hide: (AppEntry) -> Unit,
+    val unhide: (AppEntry) -> Unit = {},
+    /** True for apps kept out of the A-Z list (they still show in search). */
+    val isHidden: (AppEntry) -> Boolean = { false },
     val appInfo: (AppEntry) -> Unit,
     /** Opens the photo picker to give the app its own icon. */
     val changeIcon: (AppEntry) -> Unit,
     val resetIcon: (AppEntry) -> Unit,
     val hasCustomIcon: (AppEntry) -> Boolean,
+    val addToFolder: (AppEntry, String) -> Unit = { _, _ -> },
+    /** Creates a folder named by the user with this app in it. */
+    val newFolderWith: (AppEntry, String) -> Unit = { _, _ -> },
+    val removeFromFolder: (AppEntry, String) -> Unit = { _, _ -> },
 )

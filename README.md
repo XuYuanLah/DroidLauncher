@@ -24,6 +24,11 @@ First skeleton:
   under # opens settings when you lift your finger on it.
 - Long press on an app: add or remove favorite, app info, uninstall.
 - Long press on an app: favorite, move up or down (favorites), rename, hide, app info, uninstall.
+- Music controls (off by default): song and artist with previous, play/pause and next; tap the
+  title to open the player. Uses the same Notification access as the preview.
+- Folders: long press an app, Add to folder. Folders sit at the top of the A-Z list, open as a
+  popup, and can be added to favorites. Manage them in Settings, Folders.
+- Hidden apps leave the A-Z list but still come up in search, and open from Settings, Hidden apps.
 - Swipe up opens app search (accent-insensitive, Enter launches the top match); swipe down opens
   the notification shade; double tap locks once the accessibility service is on.
 - Long press on empty space opens settings, one page per section:

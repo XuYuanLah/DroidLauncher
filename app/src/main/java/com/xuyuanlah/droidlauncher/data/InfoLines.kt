@@ -10,6 +10,7 @@ data class InfoLines(
     val weather: WeatherInfo? = null,
     val nextEvent: EventInfo? = null,
     val notification: NotificationInfo? = null,
+    val music: MusicInfo? = null,
 )
 
 /** Current weather: "28°", "Clear" and a text symbol for the condition. */

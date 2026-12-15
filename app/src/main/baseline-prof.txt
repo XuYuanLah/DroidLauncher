@@ -1,0 +1,8 @@
+# Baseline profile: code ahead-of-time compiled at install (through androidx.profileinstaller), so the
+# home screen's first frame does not wait on the JIT. AndroidX and Compose ship their own profiles,
+# which the build merges with this one. The app is small, so all of its own code is listed: the home
+# screen, its view model, the data layer and the theme are all on the cold start path.
+#
+# H = hot, S = run at startup, P = run after startup; L lines are classes to load early.
+HSPLcom/xuyuanlah/droidlauncher/**;->**(**)**
+Lcom/xuyuanlah/droidlauncher/**;

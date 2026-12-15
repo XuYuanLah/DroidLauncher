@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
@@ -58,6 +59,8 @@ import androidx.compose.ui.unit.dp
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.data.AppListLogic
 import com.xuyuanlah.droidlauncher.data.EventInfo
+import com.xuyuanlah.droidlauncher.data.QuickAction
+import com.xuyuanlah.droidlauncher.data.QuickActionLogic
 import com.xuyuanlah.droidlauncher.data.Folder
 import com.xuyuanlah.droidlauncher.data.FolderLogic
 import com.xuyuanlah.droidlauncher.data.Gesture
@@ -115,6 +118,8 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     /** Saves the favorites order after a drag (keys as shown, apps and folders). */
     onReorderFavorites: (List<String>) -> Unit = {},
+    /** Runs a search quick action: call, copy a result, start a timer, search the web. */
+    onQuickAction: (QuickAction) -> Unit = {},
     /** The optional widget, drawn under the favorites on the home view only. */
     widgetSlot: (@Composable () -> Unit)? = null,
 ) {
@@ -150,6 +155,12 @@ fun HomeScreen(
     val results = remember(searchableApps, query) {
         AppListLogic.search(searchableApps, query) { it.label }.map { HomeItem.AppItem(it) }
     }
+    // Quick actions: call, result and timer above the apps; the web search after them.
+    val quick = remember(query, style.quickActions) {
+        if (style.quickActions) QuickActionLogic.parse(query) else emptyList()
+    }
+    val quickTop = if (mode == ListMode.Search) quick.filter { it !is QuickAction.WebSearch } else emptyList()
+    val quickBottom = if (mode == ListMode.Search) quick.filterIsInstance<QuickAction.WebSearch>() else emptyList()
     val shown: List<HomeItem> = when (mode) {
         ListMode.Favorites -> favorites
         ListMode.AllApps -> allItems
@@ -273,7 +284,16 @@ fun HomeScreen(
                         SearchField(
                             query = query,
                             onQueryChange = onQueryChange,
-                            onGo = { results.firstOrNull()?.let { actions.launch(it.app) } },
+                            // Go opens the first app; with none, it calls, starts the timer or searches the web (not after a sum).
+                            onGo = {
+                                val first = results.firstOrNull()
+                                if (first != null) {
+                                    actions.launch(first.app)
+                                } else {
+                                    QuickActionLogic.onGo(quick)?.let(onQuickAction)
+                                }
+                            },
+                            placeholder = if (style.quickActions) "Search apps or the web" else "Search apps",
                         )
                         Spacer(Modifier.height(8.dp))
                     }
@@ -288,7 +308,7 @@ fun HomeScreen(
                                 style = look.info.copy(color = look.dimText, textAlign = style.align.toTextAlign()),
                             )
                         }
-                        if (shown.isEmpty() && mode == ListMode.Search && query.isNotBlank()) {
+                        if (shown.isEmpty() && quick.isEmpty() && mode == ListMode.Search && query.isNotBlank()) {
                             Text("No apps match.", style = look.info.copy(color = look.dimText))
                         }
                         LazyColumn(
@@ -296,6 +316,9 @@ fun HomeScreen(
                             // With a widget, the favorites take only the room they need so it sits right under them.
                             modifier = Modifier.fillMaxWidth().weight(1f, fill = !showWidget).fadingEdges(listState),
                         ) {
+                            items(quickTop, key = { "quick:" + it.kind }) { action ->
+                                QuickActionRow(action, onQuickAction, Modifier.animateItem())
+                            }
                             itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
                                 // Rows fade and slide into place when the list changes (favorites added, sort, search).
                                 // On the home view, favorites also follow the header in, one after another.
@@ -349,6 +372,9 @@ fun HomeScreen(
                                         reorderKeys = favoriteKeys,
                                     )
                                 }
+                            }
+                            items(quickBottom, key = { "quick:" + it.kind }) { action ->
+                                QuickActionRow(action, onQuickAction, Modifier.animateItem())
                             }
                         }
                     }
@@ -417,7 +443,7 @@ private fun Welcome(isDefaultHome: Boolean, onRequestDefaultHome: () -> Unit, on
 }
 
 @Composable
-private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGo: () -> Unit) {
+private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGo: () -> Unit, placeholder: String) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
     val look = LocalLook.current
@@ -425,7 +451,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGo: ()
         value = query,
         onValueChange = onQueryChange,
         textStyle = look.label,
-        placeholder = { Text("Search apps", style = look.label.copy(color = look.dimText)) },
+        placeholder = { Text(placeholder, style = look.label.copy(color = look.dimText)) },
         singleLine = true,
         trailingIcon = if (query.isNotEmpty()) {
             { TextButton(onClick = { onQueryChange("") }) { Text("Clear", color = look.accent) } }

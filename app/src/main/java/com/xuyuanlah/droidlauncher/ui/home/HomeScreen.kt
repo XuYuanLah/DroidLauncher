@@ -245,7 +245,7 @@ fun HomeScreen(
                         SearchField(
                             query = query,
                             onQueryChange = onQueryChange,
-                            onGo = { results.firstOrNull()?.let(actions.launch) },
+                            onGo = { results.firstOrNull()?.let { actions.launch(it.app) } },
                         )
                         Spacer(Modifier.height(8.dp))
                     }

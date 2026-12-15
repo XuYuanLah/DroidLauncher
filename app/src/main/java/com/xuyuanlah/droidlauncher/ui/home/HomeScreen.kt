@@ -264,8 +264,11 @@ fun HomeScreen(
                         }
                         LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f)) {
                             itemsIndexed(shown, key = { _, item -> item.key }) { index, item ->
+                                // Rows fade and slide into place when the list changes (favorites added, sort, search).
+                                val rowModifier = Modifier.animateItem()
                                 when (item) {
                                     is HomeItem.AppItem -> AppRow(
+                                        modifier = rowModifier,
                                         app = item.app,
                                         actions = actions,
                                         isFavorite = item.key in settings.favorites,
@@ -277,6 +280,7 @@ fun HomeScreen(
                                         folders = settings.folders,
                                     )
                                     is HomeItem.FolderItem -> FolderRow(
+                                        modifier = rowModifier,
                                         folder = item.folder,
                                         apps = item.apps,
                                         actions = actions,
@@ -355,6 +359,11 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGo: ()
         textStyle = look.label,
         placeholder = { Text("Search apps", style = look.label.copy(color = look.dimText)) },
         singleLine = true,
+        trailingIcon = if (query.isNotEmpty()) {
+            { TextButton(onClick = { onQueryChange("") }) { Text("Clear", color = look.accent) } }
+        } else {
+            null
+        },
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { onGo() }),
         colors = TextFieldDefaults.colors(

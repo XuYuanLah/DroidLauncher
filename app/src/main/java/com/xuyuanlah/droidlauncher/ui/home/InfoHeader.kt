@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -251,6 +252,14 @@ private fun NotificationPreview(
     val textAlign = look.style.align.toTextAlign()
     val scope = rememberCoroutineScope()
     val offset = remember(note.key) { Animatable(0f) }
+    // If a dismissed notification is still here a moment later (the app re-posted it, or access
+    // dropped), slide it back rather than leave an empty gap.
+    LaunchedEffect(note.key, offset.isRunning) {
+        if (offset.value != 0f && !offset.isRunning) {
+            delay(1_500)
+            offset.animateTo(0f)
+        }
+    }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
 
     Column(

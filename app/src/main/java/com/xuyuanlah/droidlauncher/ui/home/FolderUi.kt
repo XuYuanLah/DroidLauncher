@@ -62,6 +62,7 @@ fun FolderRow(
     isFavorite: Boolean,
     canAddFavorite: Boolean,
     allFolders: List<Folder>,
+    modifier: Modifier = Modifier,
     showLabel: Boolean = true,
 ) {
     val look = LocalLook.current
@@ -70,7 +71,7 @@ fun FolderRow(
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
 
-    Box {
+    Box(modifier) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()

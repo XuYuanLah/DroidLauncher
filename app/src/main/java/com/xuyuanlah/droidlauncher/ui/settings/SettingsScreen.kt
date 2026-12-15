@@ -12,17 +12,21 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xuyuanlah.droidlauncher.data.FontIds
@@ -46,6 +50,14 @@ enum class SettingsPage(val title: String) {
     Backup("Backup and restore"),
 }
 
+/** The main settings list, in groups. Every [SettingsPage] appears in exactly one group. */
+private val SETTINGS_GROUPS = listOf(
+    "Personalize" to listOf(SettingsPage.Themes, SettingsPage.Fonts, SettingsPage.Colors, SettingsPage.Background, SettingsPage.Icons),
+    "Home screen" to listOf(SettingsPage.Home, SettingsPage.Clock, SettingsPage.Weather, SettingsPage.Notifications),
+    "Apps" to listOf(SettingsPage.Apps, SettingsPage.Folders, SettingsPage.Rail),
+    "More" to listOf(SettingsPage.Gestures, SettingsPage.Backup),
+)
+
 /**
  * Settings: a list of sections and one page per section. Every change applies to the home screen
  * immediately, so the home screen behind is the preview.
@@ -66,7 +78,8 @@ fun SettingsScreen(
         Column(
             Modifier
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
+                // Each page keeps its own scroll position, and a newly opened page starts at the top.
+                .verticalScroll(key(page) { rememberScrollState() })
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
@@ -83,7 +96,9 @@ fun SettingsScreen(
             when (page) {
                 null -> {
                     if (!isDefaultHome) {
-                        TextButton(onClick = onRequestDefaultHome) { Text("Set DroidLauncher as the default home app") }
+                        Button(onClick = onRequestDefaultHome, modifier = Modifier.fillMaxWidth()) {
+                            Text("Set DroidLauncher as the default home app")
+                        }
                     }
                     val summaries = mapOf(
                         SettingsPage.Themes to "Create, edit and apply saved looks (${settings.themes.size} saved)",
@@ -103,9 +118,15 @@ fun SettingsScreen(
                         SettingsPage.Gestures to "Swipes and double tap",
                         SettingsPage.Backup to "Save or restore all settings as a file",
                     )
-                    SettingsPage.entries.forEach { entry ->
-                        NavRow(entry.title, summaries[entry]) { page = entry }
+                    SETTINGS_GROUPS.forEach { (group, pages) ->
+                        SectionTitle(group)
+                        pages.forEach { entry -> NavRow(entry.title, summaries[entry]) { page = entry } }
                     }
+                    val context = LocalContext.current
+                    val version = remember {
+                        runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull()
+                    }
+                    Hint("DroidLauncher ${version.orEmpty()}")
                 }
                 SettingsPage.Themes -> ThemesPage(vm, settings)
                 SettingsPage.Home -> HomePage(vm, settings)

@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.xuyuanlah.droidlauncher.data.FolderLogic
 import com.xuyuanlah.droidlauncher.data.IconStyle
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
@@ -66,9 +67,13 @@ fun FolderRow(
     allFolders: List<Folder>,
     modifier: Modifier = Modifier,
     showLabel: Boolean = true,
+    /** Set on the home favorites: hold and drag to reorder; [reorderKeys] are the favorites as shown. */
+    reorder: FavoritesReorder? = null,
+    reorderKeys: List<String> = emptyList(),
 ) {
     val look = LocalLook.current
     val iconSize = look.style.iconSize.dp
+    val folderKey = FolderLogic.favoriteKey(folder.id)
     var open by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -77,7 +82,13 @@ fun FolderRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(rememberPressClick(onClick = { open = true }, onLongClick = { menuOpen = true }))
+                .then(
+                    rememberPressClick(
+                        onClick = { if (reorder?.skipClick(folderKey) != true) open = true },
+                        onLongClick = if (reorder == null) ({ menuOpen = true }) else null,
+                    ),
+                )
+                .then(rememberReorderGesture(reorder, folderKey, reorderKeys) { menuOpen = true })
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = when (look.style.align) {

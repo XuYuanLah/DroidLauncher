@@ -62,6 +62,9 @@ fun AppRow(
     inFolder: String? = null,
     /** Called after the app is launched, so a folder popup can close. */
     onLaunched: () -> Unit = {},
+    /** Set on the home favorites: hold and drag to reorder; [reorderKeys] are the favorites as shown. */
+    reorder: FavoritesReorder? = null,
+    reorderKeys: List<String> = emptyList(),
 ) {
     var pickingFolder by remember { mutableStateOf(false) }
     val look = LocalLook.current
@@ -79,7 +82,19 @@ fun AppRow(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(rememberPressClick(onClick = { actions.launch(app); onLaunched() }, onLongClick = { menuOpen = true }))
+                .then(
+                    rememberPressClick(
+                        onClick = {
+                            if (reorder?.skipClick(app.key) != true) {
+                                actions.launch(app)
+                                onLaunched()
+                            }
+                        },
+                        // While reorderable, the hold is the drag gesture's; a hold without moving opens the menu.
+                        onLongClick = if (reorder == null) ({ menuOpen = true }) else null,
+                    ),
+                )
+                .then(rememberReorderGesture(reorder, app.key, reorderKeys) { menuOpen = true })
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = when (look.style.align) {

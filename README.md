@@ -28,6 +28,8 @@ First skeleton:
 - Motion: the clock and favorites fade and rise in when you come back home, rows press in softly
   when tapped, and long lists fade out at the edges.
 - Long press on an app: favorite, move up or down (favorites), rename, hide, app info, uninstall.
+- Reorder favorites: hold an app or folder on the home screen and drag it up or down; let go to
+  save. Holding without moving opens the menu as before.
 - Music player (off by default, Settings > Music player): a card with the blurred album cover
   behind it, cover, title, artist and album, a progress bar (tap to seek), and previous,
   play/pause and next. Tap the title to open the music app. Uses the same Notification access as

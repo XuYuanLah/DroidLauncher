@@ -54,6 +54,22 @@ object AppListLogic {
         return favorites.toMutableList().apply { add(to, removeAt(from)) }
     }
 
+    /**
+     * Applies a drag reorder: [shownInNewOrder] are the favorites on screen in their new order.
+     * Saved keys that are not on screen (an app that is gone, slots past the limit) keep their
+     * place after them, so nothing is lost.
+     */
+    fun reorderFavorites(favorites: List<String>, shownInNewOrder: List<String>): List<String> {
+        val shown = shownInNewOrder.filter { it in favorites }.distinct()
+        return shown + favorites.filter { it !in shown }
+    }
+
+    /** Moves the item at [from] to [to] in a copy of [list]; out-of-range indexes change nothing. */
+    fun <T> moved(list: List<T>, from: Int, to: Int): List<T> {
+        if (from !in list.indices || to !in list.indices || from == to) return list
+        return list.toMutableList().apply { add(to, removeAt(from)) }
+    }
+
     /** Lowercase with accents removed, so "eclair" finds "Éclair". */
     fun fold(text: String): String =
         Normalizer.normalize(text, Normalizer.Form.NFD)

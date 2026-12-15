@@ -336,6 +336,11 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch { settingsRepository.setOnboarded() }
     }
 
+    /** Saves the favorites order after a drag; [keys] are the shown favorites (apps and folders). */
+    fun reorderFavorites(keys: List<String>) {
+        viewModelScope.launch { settingsRepository.reorderFavorites(keys) }
+    }
+
     fun moveFavorite(app: AppEntry, delta: Int) {
         viewModelScope.launch { settingsRepository.moveFavorite(app.key, delta) }
     }

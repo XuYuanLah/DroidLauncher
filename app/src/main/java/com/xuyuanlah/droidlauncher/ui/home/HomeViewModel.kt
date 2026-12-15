@@ -457,10 +457,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun runGesture(gesture: Gesture): Boolean {
         val action = settings.value.style.gestures[gesture] ?: GestureActions.NONE
         GestureActions.appKey(action)?.let { key ->
-            apps.value.firstOrNull { it.key == key }?.let(::launch)
+            // Hidden apps count too: hiding only keeps an app out of the A-Z list.
+            allApps.value.firstOrNull { it.key == key }?.let(::launch)
             return false
         }
         when (action) {
+            GestureActions.CAMERA -> SystemActions.openCamera(getApplication())
             GestureActions.SEARCH -> setMode(ListMode.Search)
             GestureActions.ALL_APPS -> setMode(ListMode.AllApps)
             GestureActions.NOTIFICATIONS -> expandNotifications()

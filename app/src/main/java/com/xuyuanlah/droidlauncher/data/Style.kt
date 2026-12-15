@@ -38,7 +38,7 @@ enum class IconShape(val label: String) {
 
 /**
  * What a home screen gesture does. Stored as a short string: "none", "search", "apps",
- * "notifications", "lock", "settings", or "app:<app key>".
+ * "notifications", "lock", "settings", "camera", or "app:<app key>".
  */
 object GestureActions {
     const val NONE = "none"
@@ -47,10 +47,12 @@ object GestureActions {
     const val NOTIFICATIONS = "notifications"
     const val LOCK = "lock"
     const val SETTINGS = "settings"
+    const val CAMERA = "camera"
     const val APP_PREFIX = "app:"
 
     val BUILT_IN = linkedMapOf(
         NONE to "Nothing",
+        CAMERA to "Open the camera",
         SEARCH to "Search apps",
         ALL_APPS to "Open the A-Z list",
         NOTIFICATIONS to "Open notifications",
@@ -151,7 +153,7 @@ data class Style(
         val DEFAULT_GESTURES = mapOf(
             Gesture.SwipeUp to GestureActions.SEARCH,
             Gesture.SwipeDown to GestureActions.NOTIFICATIONS,
-            Gesture.SwipeLeft to GestureActions.NONE,
+            Gesture.SwipeLeft to GestureActions.CAMERA,
             Gesture.SwipeRight to GestureActions.NONE,
             Gesture.DoubleTap to GestureActions.LOCK,
         )

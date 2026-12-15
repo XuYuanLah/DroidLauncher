@@ -129,6 +129,9 @@ data class Style(
     val iconShape: IconShape = IconShape.Original,
 
     val gestures: Map<Gesture, String> = DEFAULT_GESTURES,
+
+    /** Hides the status bar on the home screen; a swipe from the top edge shows it for a moment. */
+    val hideStatusBar: Boolean = false,
 ) {
     companion object {
         val DEFAULT_GESTURES = mapOf(
@@ -218,6 +221,7 @@ object StyleCodec {
         "iconPack" to (s.iconPack ?: ""),
         "iconSize" to "${s.iconSize}",
         "iconShape" to s.iconShape.name,
+        "hideStatusBar" to "${s.hideStatusBar}",
     ) + Gesture.entries.associate { "gesture.${it.name}" to (s.gestures[it] ?: GestureActions.NONE) }
 
     fun fromMap(m: Map<String, String>): Style {
@@ -262,6 +266,7 @@ object StyleCodec {
             iconPack = m["iconPack"]?.takeIf { it.isNotBlank() },
             iconSize = int("iconSize", d.iconSize, 16..64),
             iconShape = enumOr(m["iconShape"], d.iconShape),
+            hideStatusBar = bool("hideStatusBar", d.hideStatusBar),
             gestures = Gesture.entries.associateWith { g ->
                 m["gesture.${g.name}"]?.takeIf(GestureActions::isValid) ?: d.gestures.getValue(g)
             },

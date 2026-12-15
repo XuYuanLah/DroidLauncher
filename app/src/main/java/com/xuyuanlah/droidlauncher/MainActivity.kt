@@ -23,6 +23,9 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.ui.home.AppActions
@@ -122,6 +125,18 @@ class MainActivity : ComponentActivity() {
                         onPrevious = viewModel::musicPrevious,
                         onOpen = viewModel::openPlayer,
                     )
+                }
+
+                // Status bar hidden on the home screen when the theme asks; settings always shows it.
+                val hideBar = style.hideStatusBar && !showSettings
+                LaunchedEffect(hideBar) {
+                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                    controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    if (hideBar) {
+                        controller.hide(WindowInsetsCompat.Type.statusBars())
+                    } else {
+                        controller.show(WindowInsetsCompat.Type.statusBars())
+                    }
                 }
 
                 if (showSettings) {

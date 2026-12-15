@@ -30,6 +30,7 @@ import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
 
 /** The settings sections, each its own page so no page gets long. */
 enum class SettingsPage(val title: String) {
+    Themes("Themes"),
     Home("Home screen"),
     Clock("Clock and date"),
     Weather("Weather"),
@@ -85,6 +86,7 @@ fun SettingsScreen(
                         TextButton(onClick = onRequestDefaultHome) { Text("Set DroidLauncher as the default home app") }
                     }
                     val summaries = mapOf(
+                        SettingsPage.Themes to "Create, edit and apply saved looks (${settings.themes.size} saved)",
                         SettingsPage.Home to "Show, hide and order elements (incl. music controls); alignment and position",
                         SettingsPage.Clock to if (settings.use24Hour) "24-hour" else "12-hour",
                         SettingsPage.Weather to (settings.weatherCity?.name ?: "Current location") +
@@ -105,6 +107,7 @@ fun SettingsScreen(
                         NavRow(entry.title, summaries[entry]) { page = entry }
                     }
                 }
+                SettingsPage.Themes -> ThemesPage(vm, settings)
                 SettingsPage.Home -> HomePage(vm, settings)
                 SettingsPage.Clock -> ClockPage(vm, settings)
                 SettingsPage.Weather -> WeatherPage(vm, settings)

@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xuyuanlah.droidlauncher.data.Align
+import com.xuyuanlah.droidlauncher.data.AppListLogic
 import com.xuyuanlah.droidlauncher.data.AppSort
 import com.xuyuanlah.droidlauncher.data.BackgroundKind
 import com.xuyuanlah.droidlauncher.data.City
@@ -297,7 +298,18 @@ fun IconsPage(vm: HomeViewModel, settings: HomeSettings) {
         if (packs.isEmpty()) {
             Hint("No icon packs installed. Any pack made for Nova or ADW launchers works.")
         } else {
-            ChoiceRows(packs.map { it.packageName }, style.iconPack ?: "", { pkg -> packs.first { it.packageName == pkg }.label }) {
+            var packQuery by remember { mutableStateOf("") }
+            if (packs.size > 5) {
+                OutlinedTextField(
+                    value = packQuery,
+                    onValueChange = { packQuery = it },
+                    label = { Text("Search installed packs") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            val shownPacks = AppListLogic.search(packs, packQuery) { it.label }
+            ChoiceRows(shownPacks.map { it.packageName }, style.iconPack ?: "", { pkg -> packs.first { it.packageName == pkg }.label }) {
                 pkg -> vm.updateStyle { it.copy(iconPack = pkg) }
             }
             Hint("Apps the pack does not cover keep their own icon.")
@@ -310,7 +322,7 @@ fun IconsPage(vm: HomeViewModel, settings: HomeSettings) {
     SliderRow("Icon size", style.iconSize, 16..64, step = 2, suffix = " dp") { v -> vm.updateStyle { it.copy(iconSize = v) } }
     SectionTitle("Shape")
     ChoiceRows(IconShape.entries, style.iconShape, { it.label }) { shape -> vm.updateStyle { it.copy(iconShape = shape) } }
-    Hint("Long press an app and choose Change icon to use your own picture for it.")
+    Hint("To change one app's icon, long press it and choose Change icon, or use Themes, App icons step.")
 }
 
 @Composable

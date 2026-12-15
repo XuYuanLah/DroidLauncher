@@ -31,6 +31,10 @@ First skeleton:
 - Hidden apps leave the A-Z list but still come up in search, and open from Settings, Hidden apps.
 - Swipe up opens app search (accent-insensitive, Enter launches the top match); swipe down opens
   the notification shade; double tap locks once the accessibility service is on.
+- Themes (first entry in settings): create a theme step by step (wallpaper, app icons including
+  per-app icons from any installed pack or a photo, clock preset, font, colors, global settings
+  like hiding the status bar and dimming), save it with a name, and apply, edit, rename or delete
+  saved themes. Clock presets live in `data/ClockPresets.kt`; append one there to add more.
 - Long press on empty space opens settings, one page per section:
   - Home screen: show, hide and reorder elements; left, center or right; distance from top; row spacing.
   - Clock and date: 12 or 24 hour, seconds, single line or stacked, date format.

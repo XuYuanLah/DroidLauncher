@@ -1,0 +1,174 @@
+package com.xuyuanlah.droidlauncher.ui.settings
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.xuyuanlah.droidlauncher.data.ClockPresets
+import com.xuyuanlah.droidlauncher.data.HomeSettings
+import com.xuyuanlah.droidlauncher.data.SavedTheme
+import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
+import com.xuyuanlah.droidlauncher.ui.home.NameDialog
+import com.xuyuanlah.droidlauncher.ui.theme.family
+import kotlinx.coroutines.launch
+
+/**
+ * Themes: saved looks you can apply, edit, rename and delete, and the step-by-step editor that
+ * makes them. The editor changes the live look as you go, so the home screen is the preview;
+ * saving stores a snapshot of it.
+ */
+@Composable
+fun ThemesPage(vm: HomeViewModel, settings: HomeSettings) {
+    // Null: the list. Otherwise the editor, for a new theme ("") or an existing id.
+    var editingId by rememberSaveable { mutableStateOf<String?>(null) }
+    var renaming by remember { mutableStateOf<SavedTheme?>(null) }
+
+    editingId?.let { id ->
+        ThemeEditor(
+            vm = vm,
+            settings = settings,
+            existing = settings.themes.firstOrNull { it.id == id },
+            onFinish = { editingId = null },
+        )
+        return
+    }
+
+    Button(onClick = { editingId = "" }, modifier = Modifier.fillMaxWidth()) { Text("Create a theme") }
+    Hint("Starts from your current look. Each step changes the home screen right away; save at the end.")
+
+    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionTitle("Your themes")
+    if (settings.themes.isEmpty()) Hint("None saved yet.")
+    settings.themes.forEach { theme ->
+        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+            Text(theme.name, style = MaterialTheme.typography.bodyLarge)
+            Hint(
+                listOf(theme.style.themeMode.label, theme.style.background.label, theme.style.iconStyle.label)
+                    .joinToString(" · "),
+            )
+            Row {
+                TextButton(onClick = { vm.applyTheme(theme) }) { Text("Apply") }
+                TextButton(onClick = {
+                    vm.applyTheme(theme)
+                    editingId = theme.id
+                }) { Text("Edit") }
+                TextButton(onClick = { renaming = theme }) { Text("Rename") }
+                TextButton(onClick = { vm.deleteTheme(theme) }) { Text("Delete") }
+            }
+        }
+    }
+
+    renaming?.let { theme ->
+        NameDialog("Rename theme", theme.name, onSave = { vm.renameTheme(theme, it); renaming = null }, onDismiss = { renaming = null })
+    }
+}
+
+private val STEPS = listOf("Wallpaper", "App icons", "Clock", "Font", "Colors", "Global", "Save")
+
+@Composable
+private fun ThemeEditor(vm: HomeViewModel, settings: HomeSettings, existing: SavedTheme?, onFinish: () -> Unit) {
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    var name by rememberSaveable { mutableStateOf(existing?.name ?: "") }
+    val scope = rememberCoroutineScope()
+    val style = settings.style
+
+    Text(
+        "Step ${step + 1} of ${STEPS.size} · ${STEPS[step]}",
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.padding(bottom = 8.dp),
+    )
+
+    when (STEPS[step]) {
+        "Wallpaper" -> {
+            Hint("Pick a photo, keep the system wallpaper, or use a color.")
+            BackgroundPage(vm, settings)
+        }
+        "App icons" -> {
+            IconsPage(vm, settings)
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            SectionTitle("Edit icons one by one")
+            AppIconEditor(vm, settings)
+        }
+        "Clock" -> {
+            Hint("Presets set the clock's font, size, layout and date format. Fine-tune them under Font.")
+            val current = ClockPresets.matching(style)
+            ClockPresets.ALL.forEach { preset ->
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .clickable { vm.updateStyle { ClockPresets.apply(it, preset) } }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "12:45",
+                        fontFamily = remember(preset) { family(preset.font, preset.weight, vm.fontRepository) },
+                        fontWeight = FontWeight(preset.weight),
+                        fontSize = 34.sp,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(preset.name + if (preset == current) "  ✓" else "", style = MaterialTheme.typography.bodyLarge)
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            ClockPage(vm, settings)
+        }
+        "Font" -> {
+            FontsPage(vm, settings)
+            ColorRow("Text color", style.textColor, allowAuto = true) { c -> vm.updateStyle { it.copy(textColor = c) } }
+        }
+        "Colors" -> ColorsPage(vm, settings)
+        "Global" -> {
+            SwitchRow("Hide status bar", style.hideStatusBar) { v -> vm.updateStyle { it.copy(hideStatusBar = v) } }
+            Hint("Swipe down from the top edge to see it for a moment.")
+            SliderRow("Dim wallpaper", style.dim, 0..90, step = 5, suffix = "%") { v -> vm.updateStyle { it.copy(dim = v) } }
+        }
+        "Save" -> {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Theme name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Hint("Saves the wallpaper, icons, clock, fonts, colors and global settings you see now.")
+        }
+    }
+
+    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        OutlinedButton(onClick = { if (step == 0) onFinish() else step-- }) { Text(if (step == 0) "Cancel" else "Back") }
+        Text("", modifier = Modifier.weight(1f))
+        if (step < STEPS.lastIndex) {
+            Button(onClick = { step++ }) { Text("Next") }
+        } else {
+            Button(onClick = {
+                scope.launch {
+                    vm.saveTheme(name, existing?.id)
+                    onFinish()
+                }
+            }) { Text("Save theme") }
+        }
+    }
+}

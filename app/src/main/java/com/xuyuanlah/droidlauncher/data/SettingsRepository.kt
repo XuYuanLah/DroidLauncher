@@ -38,6 +38,7 @@ data class HomeSettings(
     /** The first-run welcome card was dismissed. */
     val onboarded: Boolean = false,
     val folders: List<Folder> = emptyList(),
+    val themes: List<SavedTheme> = emptyList(),
 )
 
 /**
@@ -55,6 +56,7 @@ class SettingsRepository(private val context: Context) {
     private val notificationBlockedKey = stringPreferencesKey("notification_blocked")
     private val onboardedKey = booleanPreferencesKey("onboarded")
     private val foldersKey = stringPreferencesKey("folders")
+    private val themesKey = stringPreferencesKey("themes")
     private val renamesKey = stringPreferencesKey("renames")
     private val hiddenKey = stringPreferencesKey("hidden")
     private val weatherFahrenheitKey = booleanPreferencesKey("weather_fahrenheit")
@@ -74,6 +76,7 @@ class SettingsRepository(private val context: Context) {
             notificationBlocked = prefs[notificationBlockedKey].splitKeys().toSet(),
             onboarded = prefs[onboardedKey] ?: false,
             folders = FolderLogic.decode(prefs[foldersKey]),
+            themes = ThemeLogic.decode(prefs[themesKey]),
             notificationContent = prefs[notificationContentKey] ?: true,
             weatherFahrenheit = prefs[weatherFahrenheitKey] ?: false,
             weatherCity = prefs[cityNameKey]?.let { name ->
@@ -149,6 +152,10 @@ class SettingsRepository(private val context: Context) {
             prefs[foldersKey] = FolderLogic.encode(FolderLogic.delete(FolderLogic.decode(prefs[foldersKey]), id))
             prefs[favoritesKey] = (prefs[favoritesKey].splitKeys() - FolderLogic.favoriteKey(id)).joinToString(SEPARATOR)
         }
+    }
+
+    suspend fun updateThemes(change: (List<SavedTheme>) -> List<SavedTheme>) {
+        context.dataStore.edit { prefs -> prefs[themesKey] = ThemeLogic.encode(change(ThemeLogic.decode(prefs[themesKey]))) }
     }
 
     suspend fun setOnboarded() {

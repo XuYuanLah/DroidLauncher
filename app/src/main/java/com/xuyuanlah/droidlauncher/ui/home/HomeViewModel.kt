@@ -28,9 +28,11 @@ import com.xuyuanlah.droidlauncher.data.MusicRepository
 import com.xuyuanlah.droidlauncher.data.IconPack
 import com.xuyuanlah.droidlauncher.data.InfoLines
 import com.xuyuanlah.droidlauncher.data.NotificationInfo
+import com.xuyuanlah.droidlauncher.data.SavedTheme
 import com.xuyuanlah.droidlauncher.data.SettingsRepository
 import com.xuyuanlah.droidlauncher.data.Style
 import com.xuyuanlah.droidlauncher.data.TextSpec
+import com.xuyuanlah.droidlauncher.data.ThemeLogic
 import com.xuyuanlah.droidlauncher.data.WeatherInfo
 import com.xuyuanlah.droidlauncher.data.WeatherLogic
 import com.xuyuanlah.droidlauncher.data.WeatherRepository
@@ -258,6 +260,50 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** Puts a folder among the favorites, or takes it out. */
     fun toggleFolderFavorite(id: String) {
         viewModelScope.launch { settingsRepository.toggleFavorite(FolderLogic.favoriteKey(id)) }
+    }
+
+    // ---- Themes ----
+
+    /**
+     * Saves the current look as a theme named [name]; with [id] it overwrites that theme.
+     * The current background picture is kept with it. Returns the theme's id.
+     */
+    suspend fun saveTheme(name: String, id: String? = null): String {
+        val themeId = id ?: ThemeLogic.newId(settings.value.themes, System.currentTimeMillis())
+        backgroundRepository.saveForTheme(themeId)
+        settingsRepository.updateThemes { ThemeLogic.upsert(it, SavedTheme(themeId, ThemeLogic.clean(name), settings.value.style)) }
+        return themeId
+    }
+
+    /** Applies a saved theme's look (and picture) to the home screen. */
+    fun applyTheme(theme: SavedTheme) {
+        viewModelScope.launch {
+            if (backgroundRepository.restoreFromTheme(theme.id)) backgroundVersion.value = backgroundRepository.version()
+            settingsRepository.updateStyle { ThemeLogic.apply(it, theme.style) }
+        }
+    }
+
+    fun renameTheme(theme: SavedTheme, name: String) {
+        viewModelScope.launch {
+            settingsRepository.updateThemes { ThemeLogic.upsert(it, theme.copy(name = ThemeLogic.clean(name))) }
+        }
+    }
+
+    fun deleteTheme(theme: SavedTheme) {
+        viewModelScope.launch {
+            settingsRepository.updateThemes { list -> list.filterNot { it.id == theme.id } }
+            backgroundRepository.deleteForTheme(theme.id)
+        }
+    }
+
+    // ---- Icon packs, one icon at a time ----
+
+    suspend fun packIconNames(pack: String): List<String> = appRepository.icons.packIconNames(pack)
+
+    suspend fun packIcon(pack: String, name: String, sizePx: Int): Bitmap? = appRepository.icons.packIcon(pack, name, sizePx)
+
+    fun setIconFromPack(app: AppEntry, pack: String, name: String) {
+        viewModelScope.launch { if (appRepository.icons.setCustomFromPack(app, pack, name)) _iconVersion.value++ }
     }
 
     fun dismissWelcome() {

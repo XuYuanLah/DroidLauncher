@@ -160,6 +160,33 @@ class IconRepository(private val context: Context) {
         return result
     }
 
+    /** Every icon name an installed pack maps to an app, for browsing and searching the pack. */
+    suspend fun packIconNames(pack: String): List<String> = withContext(Dispatchers.IO) {
+        val res = runCatching { pm.getResourcesForApplication(pack) }.getOrNull() ?: return@withContext emptyList()
+        packMaps.getOrPut(pack) { readAppFilter(res, pack) }.values.distinct().sorted()
+    }
+
+    /** One icon from a pack by its drawable name. */
+    suspend fun packIcon(pack: String, name: String, sizePx: Int): Bitmap? = withContext(Dispatchers.IO) {
+        val key = "pack:$pack/$name@$sizePx"
+        cache[key]?.let { return@withContext it }
+        val res = runCatching { pm.getResourcesForApplication(pack) }.getOrNull() ?: return@withContext null
+        drawable(res, pack, name)?.toBitmap(sizePx, sizePx)?.also { cache[key] = it }
+    }
+
+    /** Uses one icon from a pack as [app]'s own icon, whatever icon style is chosen. */
+    suspend fun setCustomFromPack(app: AppEntry, pack: String, name: String): Boolean = withContext(Dispatchers.IO) {
+        val bitmap = packIcon(pack, name, 256) ?: return@withContext false
+        saveCustom(app, bitmap)
+    }
+
+    private fun saveCustom(app: AppEntry, bitmap: Bitmap): Boolean = runCatching {
+        customDir.mkdirs()
+        customFile(app).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        invalidate(app.component.packageName)
+        true
+    }.getOrDefault(false)
+
     // ---- The user's own picture for one app ----
 
     private fun customFile(app: AppEntry): File {
@@ -190,10 +217,7 @@ class IconRepository(private val context: Context) {
             }
             val side = minOf(picked.width, picked.height)
             val square = Bitmap.createBitmap(picked, (picked.width - side) / 2, (picked.height - side) / 2, side, side)
-            customDir.mkdirs()
-            customFile(app).outputStream().use { square.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            invalidate(app.component.packageName)
-            true
+            saveCustom(app, square)
         }.getOrDefault(false)
     }
 

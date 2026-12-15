@@ -77,7 +77,7 @@ fun AppIconEditor(vm: HomeViewModel, settings: HomeSettings) {
                 ?.asImageBitmap()
         }
         Row(
-            Modifier.fillMaxWidth().clickable { target = app }.padding(vertical = 6.dp),
+            Modifier.bubble(onClick = { target = app }),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(Modifier.size(32.dp)) { icon?.let { Image(it, contentDescription = null, modifier = Modifier.size(32.dp)) } }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,7 +42,7 @@ fun GesturesPage(vm: HomeViewModel, settings: HomeSettings) {
 
     val needsService = gestures.values.any { it == GestureActions.LOCK }
     if (needsService && !grants.gestures) {
-        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        SectionGap()
         GrantRow(
             "Locking needs the DroidLauncher gestures accessibility service. It reads nothing on screen. " +
                 "If Android says it is restricted, open App info, tap the menu and choose Allow restricted settings.",

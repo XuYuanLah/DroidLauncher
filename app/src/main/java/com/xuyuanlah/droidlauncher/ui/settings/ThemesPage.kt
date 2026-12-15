@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -57,13 +56,13 @@ fun ThemesPage(vm: HomeViewModel, settings: HomeSettings) {
     Button(onClick = { editingId = "" }, modifier = Modifier.fillMaxWidth()) { Text("Create a theme") }
     Hint("Starts from your current look. Each step changes the home screen right away; save at the end.")
 
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     SectionTitle("Your themes")
     if (settings.themes.isEmpty()) Hint("None saved yet.")
     settings.themes.forEach { theme ->
-        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            Text(theme.name, style = MaterialTheme.typography.bodyLarge)
-            Hint(
+        Column(Modifier.bubble()) {
+            RowTitle(theme.name)
+            Subtitle(
                 listOf(theme.style.themeMode.label, theme.style.background.label, theme.style.iconStyle.label)
                     .joinToString(" · "),
             )
@@ -106,7 +105,7 @@ private fun ThemeEditor(vm: HomeViewModel, settings: HomeSettings, existing: Sav
         }
         "App icons" -> {
             IconsPage(vm, settings)
-            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            SectionGap()
             SectionTitle("Edit icons one by one")
             AppIconEditor(vm, settings)
         }
@@ -115,10 +114,14 @@ private fun ThemeEditor(vm: HomeViewModel, settings: HomeSettings, existing: Sav
             val current = ClockPresets.matching(style)
             ClockPresets.ALL.forEach { preset ->
                 Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { vm.updateStyle { ClockPresets.apply(it, preset) } }
-                        .padding(vertical = 8.dp),
+                    Modifier.bubble(
+                        onClick = { vm.updateStyle { ClockPresets.apply(it, preset) } },
+                        color = if (preset == current) {
+                            MaterialTheme.colorScheme.secondaryContainer
+                        } else {
+                            MaterialTheme.colorScheme.surfaceContainerHigh
+                        },
+                    ),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
@@ -131,7 +134,7 @@ private fun ThemeEditor(vm: HomeViewModel, settings: HomeSettings, existing: Sav
                     Text(preset.name + if (preset == current) "  ✓" else "", style = MaterialTheme.typography.bodyLarge)
                 }
             }
-            HorizontalDivider(Modifier.padding(vertical = 12.dp))
+            SectionGap()
             ClockPage(vm, settings)
         }
         "Font" -> {
@@ -139,8 +142,11 @@ private fun ThemeEditor(vm: HomeViewModel, settings: HomeSettings, existing: Sav
         }
         "Colors" -> ColorsPage(vm, settings)
         "Global" -> {
-            SwitchRow("Hide status bar", style.hideStatusBar) { v -> vm.updateStyle { it.copy(hideStatusBar = v) } }
-            Hint("Swipe down from the top edge to see it for a moment.")
+            SwitchRow(
+                "Hide status bar",
+                style.hideStatusBar,
+                subtitle = "Swipe down from the top edge to see it for a moment.",
+            ) { v -> vm.updateStyle { it.copy(hideStatusBar = v) } }
             SliderRow("Dim wallpaper", style.dim, 0..90, step = 5, suffix = "%") { v -> vm.updateStyle { it.copy(dim = v) } }
         }
         "Save" -> {
@@ -155,7 +161,7 @@ private fun ThemeEditor(vm: HomeViewModel, settings: HomeSettings, existing: Sav
         }
     }
 
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         OutlinedButton(onClick = { if (step == 0) onFinish() else step-- }) { Text(if (step == 0) "Cancel" else "Back") }
         Text("", modifier = Modifier.weight(1f))

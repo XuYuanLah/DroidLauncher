@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -42,7 +41,7 @@ import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
 import com.xuyuanlah.droidlauncher.ui.theme.family
 import kotlinx.coroutines.launch
 
-/** Font, size and weight for the clock, the info lines and app labels, plus imported fonts. */
+/** Font, size and weight for the clock, the info lines, app labels and song lyrics, plus imported fonts. */
 @Composable
 fun FontsPage(vm: HomeViewModel, settings: HomeSettings) {
     val style = settings.style
@@ -57,28 +56,33 @@ fun FontsPage(vm: HomeViewModel, settings: HomeSettings) {
     FontPreview(vm, Modifier.padding(bottom = 4.dp))
     Hint("Preview of your home screen. It changes as you edit below.")
     ColorRow("Text color", style.textColor, allowAuto = true) { c -> vm.updateStyle { it.copy(textColor = c) } }
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     // Each section also shows a line in its own font, so the change is visible next to the sliders.
     TextSpecEditor(
         "Clock", style.clockText, vm, imported, sizes = 32..160,
         sample = "12:45", sampleStyle = look.clock.copy(fontSize = look.clock.fontSize * 0.6f),
     ) { spec -> { s: Style -> s.copy(clockText = spec) } }
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     TextSpecEditor(
         "Info lines", style.infoText, vm, imported, sizes = 10..32,
         sample = "Mon, 15 Dec · 28° Clear", sampleStyle = look.info.copy(color = look.dimText),
     ) { spec -> { s: Style -> s.copy(infoText = spec) } }
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     TextSpecEditor(
         "App labels", style.labelText, vm, imported, sizes = 10..32,
         sample = "Messages", sampleStyle = look.label,
     ) { spec -> { s: Style -> s.copy(labelText = spec) } }
+    SectionGap()
+    TextSpecEditor(
+        "Song lyrics", style.lyricsText, vm, imported, sizes = 10..32,
+        sample = "And the stars look very different today", sampleStyle = look.lyrics,
+    ) { spec -> { s: Style -> s.copy(lyricsText = spec) } }
 
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     SectionTitle("Your fonts")
     imported.forEach { name ->
         val id = FontIds.fileId(name)
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.bubble(), verticalAlignment = Alignment.CenterVertically) {
             Text(FontIds.displayName(id), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
             TextButton(onClick = { vm.deleteFont(id) }) { Text("Delete") }
         }

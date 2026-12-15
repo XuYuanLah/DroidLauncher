@@ -14,7 +14,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -102,11 +101,11 @@ fun HomePage(vm: HomeViewModel, settings: HomeSettings) {
         }
     }
 
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     SectionTitle("Order")
     Hint("Weather shares the date's line. Favorites always come last.")
     style.order.forEachIndexed { index, element ->
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.bubble(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 if (element == HomeElement.Date) "Date and weather" else element.label,
                 style = MaterialTheme.typography.bodyLarge,
@@ -122,7 +121,7 @@ fun HomePage(vm: HomeViewModel, settings: HomeSettings) {
         }
     }
 
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     SectionTitle("Layout")
     ChoiceRows(Align.entries, style.align, { it.label }) { a -> vm.updateStyle { it.copy(align = a) } }
     SliderRow("Distance from top", style.verticalPosition, 0..60, suffix = "%") { v ->
@@ -144,7 +143,7 @@ internal fun NotificationGrantRow(lead: String = "Needs Notification access.") {
 @Composable
 fun ClockPage(vm: HomeViewModel, settings: HomeSettings) {
     val style = settings.style
-    SwitchRow("24-hour time", settings.use24Hour, vm::setUse24Hour)
+    SwitchRow("24-hour time", settings.use24Hour, onChange = vm::setUse24Hour)
     SwitchRow("Show seconds", style.clockSeconds) { v -> vm.updateStyle { it.copy(clockSeconds = v) } }
     SectionTitle("Clock style")
     ChoiceRows(ClockStyle.entries, style.clockStyle, { it.label }) { c -> vm.updateStyle { it.copy(clockStyle = c) } }
@@ -158,7 +157,7 @@ fun ClockPage(vm: HomeViewModel, settings: HomeSettings) {
 
 @Composable
 fun WeatherPage(vm: HomeViewModel, settings: HomeSettings) {
-    SwitchRow("Fahrenheit (°F)", settings.weatherFahrenheit, vm::setWeatherFahrenheit)
+    SwitchRow("Fahrenheit (°F)", settings.weatherFahrenheit, onChange = vm::setWeatherFahrenheit)
     CityPicker(settings.weatherCity, vm::setWeatherCity, vm::searchCity)
     WeatherAppRow(vm, settings)
     Hint("Weather comes from Open-Meteo, the launcher's only network request. Location is rounded to about 1 km.")
@@ -167,11 +166,15 @@ fun WeatherPage(vm: HomeViewModel, settings: HomeSettings) {
 @Composable
 fun NotificationsPage(vm: HomeViewModel, settings: HomeSettings) {
     val grants by vm.grants.collectAsStateWithLifecycle()
-    SwitchRow("Show sender and message", settings.notificationContent, vm::setNotificationContent)
-    Hint("Off shows only the app name and time. Tap the preview to open it, swipe it sideways to dismiss it.")
+    SwitchRow(
+        "Show sender and message",
+        settings.notificationContent,
+        subtitle = "Off shows only the app name and time. Tap the preview to open it, swipe it sideways to dismiss it.",
+        onChange = vm::setNotificationContent,
+    )
     if (!grants.notifications) NotificationGrantRow()
 
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     SectionTitle("Apps that may show a preview")
     val apps by vm.apps.collectAsStateWithLifecycle()
     // One switch per app package; an app with several launcher entries appears once.
@@ -187,7 +190,7 @@ fun ColorsPage(vm: HomeViewModel, settings: HomeSettings) {
     val style = settings.style
     SectionTitle("Theme")
     ChoiceRows(ThemeMode.entries, style.themeMode, { it.label }) { m -> vm.updateStyle { it.copy(themeMode = m) } }
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     ColorRow("Text color", style.textColor, allowAuto = true) { c -> vm.updateStyle { it.copy(textColor = c) } }
     ColorRow("Accent color", style.accentColor, allowAuto = true) { c -> vm.updateStyle { it.copy(accentColor = c) } }
     SwitchRow("Accent from wallpaper (Material You)", style.wallpaperColors) { v ->
@@ -249,12 +252,12 @@ fun AppsPage(vm: HomeViewModel, settings: HomeSettings) {
     SwitchRow("Show icons", style.favoriteIcons) { v -> vm.updateStyle { it.copy(favoriteIcons = v) } }
     Hint("Long press a favorite to move it up or down.")
 
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     SectionTitle("A-Z list order")
     ChoiceRows(AppSort.entries, style.appSort, { it.label }) { sort -> vm.updateStyle { it.copy(appSort = sort) } }
     Hint("Most used counts launches from this launcher. The letters still jump to the first app under each letter.")
 
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     SectionTitle("Hidden apps")
     if (hiddenApps.isEmpty()) {
         Hint("None. Long press an app and choose Hide to keep it out of the A-Z list.")
@@ -262,7 +265,7 @@ fun AppsPage(vm: HomeViewModel, settings: HomeSettings) {
         Hint("Hidden apps stay out of the A-Z list but still come up in search. Tap one here to open it.")
     }
     hiddenApps.forEach { app ->
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.bubble(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 app.label,
                 style = MaterialTheme.typography.bodyLarge,
@@ -282,13 +285,22 @@ fun RailPage(vm: HomeViewModel, settings: HomeSettings) {
     SectionTitle("Side")
     ChoiceRows(RailSide.entries, style.railSide, { it.label }) { side -> vm.updateStyle { it.copy(railSide = side) } }
     SliderRow("Letter size", style.railLetterSize, 8..20, suffix = " sp") { v -> vm.updateStyle { it.copy(railLetterSize = v) } }
-    SwitchRow("Wave effect", style.railWave) { v -> vm.updateStyle { it.copy(railWave = v) } }
-    Hint("Letters near your finger swell and bow out, and a large bubble shows the current letter.")
+    SwitchRow(
+        "Wave effect",
+        style.railWave,
+        subtitle = "Letters near your finger swell and bow out, and a large bubble shows the current letter.",
+    ) { v -> vm.updateStyle { it.copy(railWave = v) } }
     SwitchRow("Haptic tick per letter", style.railHaptics) { v -> vm.updateStyle { it.copy(railHaptics = v) } }
-    SwitchRow("Sound per letter", style.railSound) { v -> vm.updateStyle { it.copy(railSound = v) } }
-    Hint("A soft tick as each letter passes under your finger. The sound is a quiet click, even with touch sounds off.")
-    SwitchRow("Always show letters", style.railAlwaysVisible) { v -> vm.updateStyle { it.copy(railAlwaysVisible = v) } }
-    Hint("When off, the letters appear while you touch the edge or browse the A-Z list.")
+    SwitchRow(
+        "Sound per letter",
+        style.railSound,
+        subtitle = "A soft tick as each letter passes under your finger. The sound is a quiet click, even with touch sounds off.",
+    ) { v -> vm.updateStyle { it.copy(railSound = v) } }
+    SwitchRow(
+        "Always show letters",
+        style.railAlwaysVisible,
+        subtitle = "When off, the letters appear while you touch the edge or browse the A-Z list.",
+    ) { v -> vm.updateStyle { it.copy(railAlwaysVisible = v) } }
 }
 
 @Composable
@@ -323,7 +335,7 @@ fun IconsPage(vm: HomeViewModel, settings: HomeSettings) {
     if (style.iconStyle == IconStyle.Themed) {
         Hint("Uses each app's monochrome icon in your text color. Apps without one are shown in grey.")
     }
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionGap()
     SliderRow("Icon size", style.iconSize, 16..64, step = 2, suffix = " dp") { v -> vm.updateStyle { it.copy(iconSize = v) } }
     SectionTitle("Shape")
     ChoiceRows(IconShape.entries, style.iconShape, { it.label }) { shape -> vm.updateStyle { it.copy(iconShape = shape) } }
@@ -340,9 +352,9 @@ fun FoldersPage(vm: HomeViewModel, settings: HomeSettings) {
     if (settings.folders.isEmpty()) Hint("No folders yet. Folders show at the top of the A-Z list and can be added to favorites.")
     settings.folders.forEach { folder ->
         val favorite = FolderLogic.favoriteKey(folder.id) in settings.favorites
-        Column(Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-            Text(folder.name, style = MaterialTheme.typography.bodyLarge)
-            Hint("${folder.apps.size} apps" + if (favorite) ", in favorites" else "")
+        Column(Modifier.bubble()) {
+            RowTitle(folder.name)
+            Subtitle("${folder.apps.size} apps" + if (favorite) ", in favorites" else "")
             Row {
                 TextButton(onClick = { editing = folder.id }) { Text("Apps") }
                 TextButton(onClick = { renaming = folder }) { Text("Rename") }
@@ -392,7 +404,7 @@ private fun CityPicker(city: City?, onSetCity: (City?) -> Unit, onSearch: suspen
     var results by remember { mutableStateOf<List<City>?>(null) }
     var searching by remember { mutableStateOf(false) }
 
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.bubble(), verticalAlignment = Alignment.CenterVertically) {
         Text(
             "Location: ${city?.name ?: "current location"}",
             style = MaterialTheme.typography.bodyLarge,
@@ -453,15 +465,22 @@ fun MusicPage(vm: HomeViewModel, settings: HomeSettings) {
     if (on && !grants.notifications) {
         NotificationGrantRow("The player reads what's playing through Notification access.")
     }
-    HorizontalDivider(Modifier.padding(vertical = 12.dp))
-    SwitchRow("Cover art background", style.musicArt) { v -> vm.updateStyle { it.copy(musicArt = v) } }
-    Hint("Blurs the album cover behind the player, with white text on top.")
-    SwitchRow("Progress bar", style.musicProgress) { v -> vm.updateStyle { it.copy(musicProgress = v) } }
-    Hint("Shows elapsed and total time. Tap the bar to jump, when the music app allows it.")
-    SwitchRow("Lyrics", style.musicLyrics) { v -> vm.updateStyle { it.copy(musicLyrics = v) } }
-    Hint(
-        "Synced lyrics come from LRCLIB (lrclib.net), a free community library: the song's title, artist, " +
-            "album and length are sent to look them up. Popular songs are usually there, but less known or " +
-            "very new songs often are not. Tap the lyrics to read them all and jump to a line.",
-    )
+    SectionGap()
+    SwitchRow(
+        "Cover art background",
+        style.musicArt,
+        subtitle = "Blurs the album cover behind the player, with white text on top.",
+    ) { v -> vm.updateStyle { it.copy(musicArt = v) } }
+    SwitchRow(
+        "Progress bar",
+        style.musicProgress,
+        subtitle = "Shows elapsed and total time. Tap the bar to jump, when the music app allows it.",
+    ) { v -> vm.updateStyle { it.copy(musicProgress = v) } }
+    SwitchRow(
+        "Lyrics",
+        style.musicLyrics,
+        subtitle = "Synced lyrics from LRCLIB (lrclib.net), a free community library: the song's title, artist, " +
+            "album and length are sent to look them up. Popular songs are usually there, less known or very new " +
+            "ones often are not. Tap the lyrics to read them all and jump to a line. Change their font under Fonts.",
+    ) { v -> vm.updateStyle { it.copy(musicLyrics = v) } }
 }

@@ -59,6 +59,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
@@ -93,20 +95,41 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val backgroundRepository = BackgroundRepository(application)
     private val musicRepository = MusicRepository(application)
 
-    val settings: StateFlow<HomeSettings> = settingsRepository.settings
+    /** The saved settings, null until read. Decoding runs off the main thread. */
+    private val loadedSettings: StateFlow<HomeSettings?> = settingsRepository.settings
+        .flowOn(Dispatchers.Default)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val settings: StateFlow<HomeSettings> = loadedSettings.filterNotNull()
         .stateIn(viewModelScope, SharingStarted.Eagerly, HomeSettings())
 
-    /** Every launchable app with the user's names applied, hidden ones included. */
-    private val allApps: StateFlow<List<AppEntry>> = combine(appRepository.apps(), settings) { raw, s ->
-        val named = raw.map { app -> s.renames[app.key]?.let { app.copy(label = it) } ?: app }
-        AppListLogic.sortedByLabel(named) { it.label }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Every launchable app with the user's names applied, hidden ones included; null until read. */
+    private val loadedAllApps: StateFlow<List<AppEntry>?> =
+        combine(appRepository.apps(), loadedSettings.filterNotNull()) { raw, s ->
+            val named = raw.map { app -> s.renames[app.key]?.let { app.copy(label = it) } ?: app }
+            AppListLogic.sortedByLabel(named) { it.label }
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    /** The A-Z list: every app the user has not hidden. */
-    val apps: StateFlow<List<AppEntry>> = combine(allApps, settings) { all, s ->
-        val shown = all.filter { it.key !in s.hidden }
-        if (s.style.appSort == AppSort.MostUsed) AppListLogic.sortedByUse(shown, s.launchCounts) { it.key } else shown
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    private val allApps: StateFlow<List<AppEntry>> = loadedAllApps.filterNotNull()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The A-Z list: every app the user has not hidden; null until read. */
+    private val loadedApps: StateFlow<List<AppEntry>?> =
+        combine(loadedAllApps.filterNotNull(), loadedSettings.filterNotNull()) { all, s ->
+            val shown = all.filter { it.key !in s.hidden }
+            if (s.style.appSort == AppSort.MostUsed) AppListLogic.sortedByUse(shown, s.launchCounts) { it.key } else shown
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val apps: StateFlow<List<AppEntry>> = loadedApps.filterNotNull()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /**
+     * True once the saved settings and the app list have been read. The first frame waits for it
+     * (see MainActivity), so a cold start draws the real home screen once, instead of the default
+     * look and the welcome card first.
+     */
+    val ready: StateFlow<Boolean> = loadedApps.map { it != null }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
     init {
         // The notification listener runs in this process; keep its blocklist in step with settings.

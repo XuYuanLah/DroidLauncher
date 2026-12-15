@@ -4,6 +4,9 @@ import android.app.role.RoleManager
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.View
+import android.view.ViewTreeObserver
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -38,6 +41,8 @@ import com.xuyuanlah.droidlauncher.ui.settings.SettingsScreen
 import com.xuyuanlah.droidlauncher.ui.theme.DroidLauncherTheme
 import com.xuyuanlah.droidlauncher.ui.theme.rememberLook
 
+private const val MAX_FIRST_FRAME_WAIT_MS = 400L
+
 class MainActivity : ComponentActivity() {
 
     private val viewModel: HomeViewModel by viewModels()
@@ -50,6 +55,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        holdFirstFrameUntilReady()
 
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -177,6 +183,31 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    /**
+     * Keeps the window from drawing until settings and the app list are read (usually a few dozen
+     * milliseconds), so the first frame is the real home screen rather than defaults that then
+     * change. Never waits longer than [MAX_FIRST_FRAME_WAIT_MS], so a slow read can't block the home screen.
+     */
+    private fun holdFirstFrameUntilReady() {
+        if (viewModel.ready.value) return
+        val content = findViewById<View>(android.R.id.content)
+        val since = SystemClock.uptimeMillis()
+        content.viewTreeObserver.addOnPreDrawListener(
+            object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    val go = viewModel.ready.value || SystemClock.uptimeMillis() - since > MAX_FIRST_FRAME_WAIT_MS
+                    if (go) {
+                        content.viewTreeObserver.removeOnPreDrawListener(this)
+                    } else {
+                        // Ask for another frame so this check runs again.
+                        content.postInvalidateOnAnimation()
+                    }
+                    return go
+                }
+            },
+        )
     }
 
     override fun onResume() {

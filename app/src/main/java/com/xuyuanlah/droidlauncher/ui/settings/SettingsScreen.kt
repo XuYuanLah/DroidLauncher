@@ -1,5 +1,6 @@
 package com.xuyuanlah.droidlauncher.ui.settings
 
+import android.appwidget.AppWidgetProviderInfo
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
@@ -63,12 +64,14 @@ enum class SettingsPage(val title: String, val glyph: String) {
     Clock("Clock and date", "◷"),
     Weather("Weather", "☁"),
     Music("Music player", "♪"),
+    Widget("Widget", "▢"),
     Notifications("Notification preview", "◔"),
     Fonts("Fonts", "Aa"),
     Colors("Colors and theme", "◐"),
     Background("Background", "▦"),
     Apps("Favorites and app list", "★"),
     Folders("Folders", "▤"),
+    ScreenTime("Screen time nudges", "⧗"),
     Rail("A-Z rail", "Az"),
     Icons("App icons", "◉"),
     Gestures("Gestures", "↕"),
@@ -78,8 +81,8 @@ enum class SettingsPage(val title: String, val glyph: String) {
 /** The main settings list, in groups. Every [SettingsPage] appears in exactly one group. */
 private val SETTINGS_GROUPS = listOf(
     "Personalize" to listOf(SettingsPage.Themes, SettingsPage.Fonts, SettingsPage.Colors, SettingsPage.Background, SettingsPage.Icons),
-    "Home screen" to listOf(SettingsPage.Home, SettingsPage.Clock, SettingsPage.Weather, SettingsPage.Music, SettingsPage.Notifications),
-    "Apps" to listOf(SettingsPage.Apps, SettingsPage.Folders, SettingsPage.Rail),
+    "Home screen" to listOf(SettingsPage.Home, SettingsPage.Clock, SettingsPage.Weather, SettingsPage.Music, SettingsPage.Widget, SettingsPage.Notifications),
+    "Apps" to listOf(SettingsPage.Apps, SettingsPage.Folders, SettingsPage.ScreenTime, SettingsPage.Rail),
     "More" to listOf(SettingsPage.Gestures, SettingsPage.Backup),
 )
 
@@ -93,6 +96,8 @@ fun SettingsScreen(
     isDefaultHome: Boolean,
     onRequestDefaultHome: () -> Unit,
     onClose: () -> Unit,
+    /** Binds and places the picked widget; only the activity can run that flow. */
+    onPickWidget: (AppWidgetProviderInfo) -> Unit,
 ) {
     var page by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     BackHandler { if (page != null) page = null else onClose() }
@@ -133,7 +138,7 @@ fun SettingsScreen(
                 label = "settings page",
             ) { shown ->
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PageContent(shown, vm, isDefaultHome, onRequestDefaultHome) { page = it }
+                    PageContent(shown, vm, isDefaultHome, onRequestDefaultHome, onPickWidget) { page = it }
                 }
             }
         }
@@ -146,6 +151,7 @@ private fun PageContent(
     vm: HomeViewModel,
     isDefaultHome: Boolean,
     onRequestDefaultHome: () -> Unit,
+    onPickWidget: (AppWidgetProviderInfo) -> Unit,
     open: (SettingsPage) -> Unit,
 ) {
     val settings by vm.settings.collectAsStateWithLifecycle()
@@ -175,6 +181,8 @@ private fun PageContent(
                         "lyrics".takeIf { style.musicLyrics },
                     ).joinToString(", ")
                 },
+                SettingsPage.Widget to (settings.widgetId?.let { id -> vm.widgets.info(id)?.loadLabel(LocalContext.current.packageManager) } ?: "None"),
+                SettingsPage.ScreenTime to if (settings.nudges) "On, ${settings.distracting.size} distracting apps" else "Off",
                 SettingsPage.Notifications to if (settings.notificationContent) "Sender and message" else "App name only",
                 SettingsPage.Fonts to listOf(style.clockText.font, style.infoText.font, style.labelText.font, style.lyricsText.font)
                     .distinct().joinToString(", ") { FontIds.displayName(it) },
@@ -214,6 +222,8 @@ private fun PageContent(
         SettingsPage.Background -> BackgroundPage(vm, settings)
         SettingsPage.Apps -> AppsPage(vm, settings)
         SettingsPage.Folders -> FoldersPage(vm, settings)
+        SettingsPage.ScreenTime -> ScreenTimePage(vm, settings)
+        SettingsPage.Widget -> WidgetPage(vm, settings, onPickWidget)
         SettingsPage.Rail -> RailPage(vm, settings)
         SettingsPage.Icons -> IconsPage(vm, settings)
         SettingsPage.Gestures -> GesturesPage(vm, settings)

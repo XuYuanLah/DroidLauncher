@@ -157,6 +157,13 @@ fun AppRow(
             } else {
                 DropdownMenuItem(text = { Text("Hide from A-Z list") }, onClick = { menuOpen = false; actions.hide(app) })
             }
+            actions.isDistracting?.let { check ->
+                val marked = check(app)
+                DropdownMenuItem(
+                    text = { Text(if (marked) "Not distracting" else "Mark as distracting") },
+                    onClick = { menuOpen = false; actions.setDistracting(app, !marked) },
+                )
+            }
             DropdownMenuItem(text = { Text("App info") }, onClick = { menuOpen = false; actions.appInfo(app) })
             if (actions.isMainProfile(app)) {
                 DropdownMenuItem(

@@ -121,6 +121,8 @@ data class Style(
     val railSide: RailSide = RailSide.Right,
     val railLetterSize: Int = 11,
     val railHaptics: Boolean = true,
+    /** A quiet click per letter, played even when system touch sounds are off. */
+    val railSound: Boolean = false,
     /** Off shows the letters only while the rail is touched or the A-Z list is open. */
     val railAlwaysVisible: Boolean = true,
     /** Letters near the finger swell and bow out toward the screen while the rail is touched. */
@@ -227,6 +229,7 @@ object StyleCodec {
         "railSide" to s.railSide.name,
         "railLetterSize" to "${s.railLetterSize}",
         "railHaptics" to "${s.railHaptics}",
+        "railSound" to "${s.railSound}",
         "railAlwaysVisible" to "${s.railAlwaysVisible}",
         "railWave" to "${s.railWave}",
         "iconStyle" to s.iconStyle.name,
@@ -278,6 +281,7 @@ object StyleCodec {
             railSide = enumOr(m["railSide"], d.railSide),
             railLetterSize = int("railLetterSize", d.railLetterSize, 8..20),
             railHaptics = bool("railHaptics", d.railHaptics),
+            railSound = bool("railSound", d.railSound),
             railAlwaysVisible = bool("railAlwaysVisible", d.railAlwaysVisible),
             railWave = bool("railWave", d.railWave),
             iconStyle = enumOr(m["iconStyle"], d.iconStyle),

@@ -292,6 +292,11 @@ fun RailPage(vm: HomeViewModel, settings: HomeSettings) {
     ) { v -> vm.updateStyle { it.copy(railWave = v) } }
     SwitchRow("Haptic tick per letter", style.railHaptics) { v -> vm.updateStyle { it.copy(railHaptics = v) } }
     SwitchRow(
+        "Sound per letter",
+        style.railSound,
+        subtitle = "A soft tick as each letter passes under your finger. The sound is a quiet click, even with touch sounds off.",
+    ) { v -> vm.updateStyle { it.copy(railSound = v) } }
+    SwitchRow(
         "Always show letters",
         style.railAlwaysVisible,
         subtitle = "When off, the letters appear while you touch the edge or browse the A-Z list.",

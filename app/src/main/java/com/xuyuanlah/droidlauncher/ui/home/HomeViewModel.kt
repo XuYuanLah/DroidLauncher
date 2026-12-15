@@ -1,19 +1,27 @@
 package com.xuyuanlah.droidlauncher.ui.home
 
 import android.app.Application
+import android.app.SearchManager
+import android.content.Intent
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.data.AppRepository
 import com.xuyuanlah.droidlauncher.data.CalendarRepository
+import com.xuyuanlah.droidlauncher.data.City
 import com.xuyuanlah.droidlauncher.data.EventInfo
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
 import com.xuyuanlah.droidlauncher.data.InfoLines
 import com.xuyuanlah.droidlauncher.data.NotificationInfo
 import com.xuyuanlah.droidlauncher.data.SettingsRepository
+import com.xuyuanlah.droidlauncher.data.WeatherInfo
+import com.xuyuanlah.droidlauncher.data.WeatherLogic
+import com.xuyuanlah.droidlauncher.data.WeatherRepository
 import com.xuyuanlah.droidlauncher.notifications.NotificationPreviewService
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -22,8 +30,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -31,13 +41,14 @@ import kotlinx.coroutines.launch
 enum class ListMode { Favorites, AllApps }
 
 /** Which runtime grants the info lines have, for the prompts in settings. */
-data class Grants(val calendar: Boolean = false, val notifications: Boolean = false)
+data class Grants(val calendar: Boolean = false, val notifications: Boolean = false, val location: Boolean = false)
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     val appRepository = AppRepository(application)
     private val settingsRepository = SettingsRepository(application)
     private val calendarRepository = CalendarRepository(application)
+    private val weatherRepository = WeatherRepository(application)
 
     val apps: StateFlow<List<AppEntry>> = appRepository.apps()
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -57,9 +68,51 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         .distinctUntilChanged()
         .flatMapLatest { on -> if (on) calendarRepository.nextEvent(refreshes) else flowOf(null) }
 
-    // Weather (Open-Meteo) plugs in here in a follow-up PR.
-    val info: StateFlow<InfoLines> = combine(nextEvent, NotificationPreviewService.preview, settings) { event, note, s ->
+    private data class WeatherQuery(val city: City?, val fahrenheit: Boolean)
+
+    /**
+     * Weather is fetched only while its line is on: at start, every 30 minutes, and on resume
+     * when the last reading is older than that. A failed fetch keeps the last good reading.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val weather = settings
+        .map { s -> WeatherQuery(s.weatherCity, s.weatherFahrenheit).takeIf { HomeElement.Weather in s.visible } }
+        .distinctUntilChanged()
+        .flatMapLatest { query ->
+            if (query == null) {
+                flowOf(null)
+            } else {
+                flow {
+                    var last: WeatherInfo? = null
+                    var fetchedAt = 0L
+                    merge(ticks(WeatherLogic.MAX_AGE_MS), refreshes).collect {
+                        if (!WeatherLogic.isFresh(fetchedAt, System.currentTimeMillis())) {
+                            weatherRepository.current(query.city, query.fahrenheit)?.let {
+                                last = it
+                                fetchedAt = System.currentTimeMillis()
+                            }
+                            emit(last)
+                        }
+                    }
+                }
+            }
+        }
+
+    private fun ticks(periodMs: Long) = flow {
+        while (true) {
+            emit(Unit)
+            delay(periodMs)
+        }
+    }
+
+    val info: StateFlow<InfoLines> = combine(
+        nextEvent,
+        weather,
+        NotificationPreviewService.preview,
+        settings,
+    ) { event, weather, note, s ->
         InfoLines(
+            weather = weather,
             nextEvent = event,
             notification = note?.takeIf { HomeElement.Notification in s.visible },
         )
@@ -74,6 +127,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _grants.value = Grants(
             calendar = calendarRepository.hasPermission(),
             notifications = NotificationPreviewService.isAccessGranted(app),
+            location = weatherRepository.hasLocationPermission(),
         )
         refreshes.tryEmit(Unit)
     }
@@ -92,6 +146,25 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun openNotification(info: NotificationInfo) = NotificationPreviewService.open(getApplication(), info)
 
     fun dismissNotification(info: NotificationInfo) = NotificationPreviewService.dismiss(info)
+
+    fun openWeather() {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://duckduckgo.com/?q=weather"))
+        // A weather app that handles the generic forecast search wins over the browser when present.
+        val search = Intent(Intent.ACTION_WEB_SEARCH).putExtra(SearchManager.QUERY, "weather")
+        val app = getApplication<Application>()
+        runCatching { app.startActivity(search.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            .onFailure { runCatching { app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
+    }
+
+    suspend fun searchCity(query: String): List<City> = weatherRepository.searchCity(query)
+
+    fun setWeatherCity(city: City?) {
+        viewModelScope.launch { settingsRepository.setWeatherCity(city) }
+    }
+
+    fun setWeatherFahrenheit(value: Boolean) {
+        viewModelScope.launch { settingsRepository.setWeatherFahrenheit(value) }
+    }
 
     fun toggleFavorite(app: AppEntry) {
         viewModelScope.launch { settingsRepository.toggleFavorite(app.key) }

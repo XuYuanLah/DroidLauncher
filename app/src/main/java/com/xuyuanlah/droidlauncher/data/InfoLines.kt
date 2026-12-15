@@ -12,7 +12,8 @@ data class InfoLines(
     val notification: NotificationInfo? = null,
 )
 
-data class WeatherInfo(val temperature: String, val condition: String)
+/** Current weather: "28°", "Clear" and a text symbol for the condition. */
+data class WeatherInfo(val temperature: String, val condition: String, val symbol: String = "")
 
 /** Next calendar event today. Times are epoch milliseconds. */
 data class EventInfo(val id: Long, val title: String, val begin: Long, val end: Long)

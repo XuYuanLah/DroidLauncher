@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -20,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -50,6 +53,7 @@ fun InfoHeader(
     settings: HomeSettings,
     info: InfoLines,
     onClockClick: () -> Unit,
+    onWeatherClick: () -> Unit,
     onEventClick: (EventInfo) -> Unit,
     onNotificationClick: (NotificationInfo) -> Unit,
     onNotificationDismiss: (NotificationInfo) -> Unit,
@@ -77,11 +81,24 @@ fun InfoHeader(
         }
 
         val dateText = if (HomeElement.Date in visible) now.format(DateTimeFormatter.ofPattern("EEE, d MMM")) else null
-        val weatherText = info.weather?.takeIf { HomeElement.Weather in visible }
-            ?.let { "${it.condition} ${it.temperature}" }
-        val dateLine = listOfNotNull(dateText, weatherText).joinToString("  ·  ")
-        if (dateLine.isNotEmpty()) {
-            Text(dateLine, style = MaterialTheme.typography.titleMedium, color = dim)
+        val weather = info.weather?.takeIf { HomeElement.Weather in visible }
+        if (dateText != null || weather != null) {
+            Row {
+                dateText?.let { Text(it, style = MaterialTheme.typography.titleMedium, color = dim) }
+                if (dateText != null && weather != null) {
+                    Text("  ·  ", style = MaterialTheme.typography.titleMedium, color = dim)
+                }
+                weather?.let {
+                    Text(
+                        text = "${it.symbol} ${it.temperature}".trim(),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = dim,
+                        modifier = Modifier
+                            .clickable(onClick = onWeatherClick)
+                            .semantics { contentDescription = "${it.condition}, ${it.temperature}" },
+                    )
+                }
+            }
         }
 
         info.nextEvent?.takeIf { HomeElement.NextEvent in visible }?.let { event ->
@@ -183,11 +200,12 @@ private fun InfoHeaderPreview() {
         InfoHeader(
             settings = HomeSettings(),
             info = InfoLines(
-                weather = WeatherInfo("28°", "Sunny"),
+                weather = WeatherInfo("28°", "Clear", "☀\uFE0E"),
                 nextEvent = EventInfo(1, "Movie night", System.currentTimeMillis() + 3_600_000, 0),
                 notification = NotificationInfo("k", "org.example", "Signal", System.currentTimeMillis() - 3_600_000, "Alex", "See you there"),
             ),
             onClockClick = {},
+            onWeatherClick = {},
             onEventClick = {},
             onNotificationClick = {},
             onNotificationDismiss = {},

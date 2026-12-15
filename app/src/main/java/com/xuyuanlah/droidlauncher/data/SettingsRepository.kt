@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -28,6 +29,9 @@ data class HomeSettings(
     val favorites: List<String> = emptyList(),
     /** Notification preview shows sender and message; off shows the app name only. */
     val notificationContent: Boolean = true,
+    val weatherFahrenheit: Boolean = false,
+    /** Fixed place for the weather line; null uses the phone's coarse location. */
+    val weatherCity: City? = null,
 )
 
 /**
@@ -40,6 +44,10 @@ class SettingsRepository(private val context: Context) {
     private val use24HourKey = booleanPreferencesKey("use_24_hour")
     private val favoritesKey = stringPreferencesKey("favorites")
     private val notificationContentKey = booleanPreferencesKey("notification_content")
+    private val weatherFahrenheitKey = booleanPreferencesKey("weather_fahrenheit")
+    private val cityNameKey = stringPreferencesKey("weather_city_name")
+    private val cityLatKey = doublePreferencesKey("weather_city_lat")
+    private val cityLonKey = doublePreferencesKey("weather_city_lon")
 
     val settings: Flow<HomeSettings> = context.dataStore.data.map { prefs ->
         HomeSettings(
@@ -47,6 +55,12 @@ class SettingsRepository(private val context: Context) {
             use24Hour = prefs[use24HourKey] ?: true,
             favorites = prefs[favoritesKey]?.split(SEPARATOR)?.filter { it.isNotEmpty() } ?: emptyList(),
             notificationContent = prefs[notificationContentKey] ?: true,
+            weatherFahrenheit = prefs[weatherFahrenheitKey] ?: false,
+            weatherCity = prefs[cityNameKey]?.let { name ->
+                val lat = prefs[cityLatKey]
+                val lon = prefs[cityLonKey]
+                if (lat != null && lon != null) City(name, lat, lon) else null
+            },
         )
     }
 
@@ -60,6 +74,24 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setNotificationContent(value: Boolean) {
         context.dataStore.edit { it[notificationContentKey] = value }
+    }
+
+    suspend fun setWeatherFahrenheit(value: Boolean) {
+        context.dataStore.edit { it[weatherFahrenheitKey] = value }
+    }
+
+    suspend fun setWeatherCity(city: City?) {
+        context.dataStore.edit { prefs ->
+            if (city == null) {
+                prefs.remove(cityNameKey)
+                prefs.remove(cityLatKey)
+                prefs.remove(cityLonKey)
+            } else {
+                prefs[cityNameKey] = city.name
+                prefs[cityLatKey] = city.latitude
+                prefs[cityLonKey] = city.longitude
+            }
+        }
     }
 
     suspend fun toggleFavorite(key: String) {

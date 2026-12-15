@@ -58,6 +58,7 @@ fun HomeScreen(
     onToggleFavorite: (AppEntry) -> Unit,
     onAppInfo: (AppEntry) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenWeather: () -> Unit,
     onOpenEvent: (EventInfo) -> Unit,
     onOpenNotification: (NotificationInfo) -> Unit,
     onDismissNotification: (NotificationInfo) -> Unit,
@@ -112,6 +113,7 @@ fun HomeScreen(
                     onClockClick = {
                         runCatching { context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
                     },
+                    onWeatherClick = onOpenWeather,
                     onEventClick = onOpenEvent,
                     onNotificationClick = onOpenNotification,
                     onNotificationDismiss = onDismissNotification,

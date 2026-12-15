@@ -36,6 +36,9 @@ class MainActivity : ComponentActivity() {
     private val requestHomeRole =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshDefaultHome() }
 
+    private val requestLocation =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.refresh() }
+
     private val requestCalendar =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { viewModel.refresh() }
 
@@ -61,6 +64,11 @@ class MainActivity : ComponentActivity() {
                         onSetVisible = { element, visible ->
                             viewModel.setVisible(element, visible)
                             // Ask for a line's permission only when the user turns that line on.
+                            if (visible && element == HomeElement.Weather && settings.weatherCity == null &&
+                                !grants.location
+                            ) {
+                                requestLocationAccess()
+                            }
                             if (visible && element == HomeElement.NextEvent && !grants.calendar) requestCalendarAccess()
                             if (visible && element == HomeElement.Notification && !grants.notifications) {
                                 openNotificationAccess()
@@ -68,6 +76,10 @@ class MainActivity : ComponentActivity() {
                         },
                         onSetUse24Hour = viewModel::setUse24Hour,
                         onSetNotificationContent = viewModel::setNotificationContent,
+                        onSetWeatherFahrenheit = viewModel::setWeatherFahrenheit,
+                        onSetWeatherCity = viewModel::setWeatherCity,
+                        onSearchCity = viewModel::searchCity,
+                        onRequestLocation = ::requestLocationAccess,
                         onRequestCalendar = ::requestCalendarAccess,
                         onRequestNotifications = ::openNotificationAccess,
                         onRequestDefaultHome = ::requestDefaultHome,
@@ -86,6 +98,7 @@ class MainActivity : ComponentActivity() {
                         onToggleFavorite = viewModel::toggleFavorite,
                         onAppInfo = viewModel.appRepository::openAppInfo,
                         onOpenSettings = { showSettings = true },
+                        onOpenWeather = viewModel::openWeather,
                         onOpenEvent = viewModel::openEvent,
                         onOpenNotification = viewModel::openNotification,
                         onDismissNotification = viewModel::dismissNotification,
@@ -109,6 +122,10 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshDefaultHome() {
         isDefaultHome = roleManager.isRoleHeld(RoleManager.ROLE_HOME)
+    }
+
+    private fun requestLocationAccess() {
+        requestLocation.launch(Manifest.permission.ACCESS_COARSE_LOCATION)
     }
 
     private fun requestCalendarAccess() {

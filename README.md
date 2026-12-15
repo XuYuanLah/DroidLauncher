@@ -8,8 +8,10 @@ Scope and decisions live in the project's scope doc.
 First skeleton:
 
 - Registers as a home app (`HOME` intent filter) and offers to become the default through `RoleManager`.
-- Home screen with a large clock (tap opens alarms) and the date. Weather has a slot but no
-  data source yet, so it stays hidden.
+- Home screen with a large clock (tap opens alarms) and the date.
+- Weather: condition symbol and temperature from Open-Meteo (no key, the launcher's only network
+  request), refreshed every 30 minutes while the line is on. Uses approximate location rounded
+  to about 1 km, or a fixed city searched in settings. °C or °F.
 - Next event: the next timed event left today from the system calendar (tap opens it). Needs
   calendar access, asked for when the line is turned on in settings.
 - Notification preview: the single most recent notification (app, age, sender, first line).

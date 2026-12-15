@@ -4,6 +4,10 @@
     <!-- Lets the long-press menu open the system uninstall dialog. -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- Weather line: Open-Meteo request, and approximate location unless a fixed city is set. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <!-- Next event line; asked for only when the user turns that line on. -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 

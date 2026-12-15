@@ -27,6 +27,13 @@ enum class IconStyle(val label: String) {
     None("No icons"),
 }
 
+enum class IconShape(val label: String) {
+    Original("As the app made it"),
+    Circle("Circle"),
+    Rounded("Rounded square"),
+    Square("Square"),
+}
+
 /** The home screen parts that can be reordered. Weather shares the date's line; favorites stay last. */
 val ORDERABLE_ELEMENTS = listOf(HomeElement.Clock, HomeElement.Date, HomeElement.NextEvent, HomeElement.Notification)
 
@@ -78,6 +85,7 @@ data class Style(
     /** Package of the chosen icon pack when [iconStyle] is [IconStyle.Pack]. */
     val iconPack: String? = null,
     val iconSize: Int = 32,
+    val iconShape: IconShape = IconShape.Original,
 ) {
     companion object {
         val DATE_FORMATS = listOf("EEE, d MMM", "EEEE, d MMMM", "EEE d/M", "EEE M/d", "yyyy-MM-dd")
@@ -157,6 +165,7 @@ object StyleCodec {
         "iconStyle" to s.iconStyle.name,
         "iconPack" to (s.iconPack ?: ""),
         "iconSize" to "${s.iconSize}",
+        "iconShape" to s.iconShape.name,
     )
 
     fun fromMap(m: Map<String, String>): Style {
@@ -199,6 +208,7 @@ object StyleCodec {
             iconStyle = enumOr(m["iconStyle"], d.iconStyle),
             iconPack = m["iconPack"]?.takeIf { it.isNotBlank() },
             iconSize = int("iconSize", d.iconSize, 16..64),
+            iconShape = enumOr(m["iconShape"], d.iconShape),
         )
     }
 

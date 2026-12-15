@@ -33,7 +33,8 @@ First skeleton:
   - Background: system wallpaper, a picked image (blur, dim), a solid color or a gradient.
   - Favorites and app list: 1 to 9 slots, labels and icons on or off, hidden apps.
   - A-Z rail: left or right, letter size, haptics, always visible or only while touched.
-  - App icons: system, monochrome (tinted to the text color) or none; icon size.
+  - App icons: system, monochrome (each app's themed layer in the text color), an installed Nova or
+    ADW icon pack, or none; size and shape. Long press an app, Change icon, to use your own picture.
 
 ## Stack
 

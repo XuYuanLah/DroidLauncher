@@ -62,4 +62,12 @@ class StyleCodecTest {
         val moved = moveElement(ORDERABLE_ELEMENTS, HomeElement.NextEvent, -1)
         assertEquals(listOf(HomeElement.Clock, HomeElement.NextEvent, HomeElement.Date, HomeElement.Notification), moved)
     }
+
+    @Test
+    fun iconPackComponent_parsesAndExpands() {
+        assertEquals("com.app/com.app.Main", com.xuyuanlah.droidlauncher.data.IconPackLogic.component("ComponentInfo{com.app/com.app.Main}"))
+        assertEquals("com.app/com.app.Main", com.xuyuanlah.droidlauncher.data.IconPackLogic.component("ComponentInfo{com.app/.Main}"))
+        assertNull(com.xuyuanlah.droidlauncher.data.IconPackLogic.component("ComponentInfo{broken}"))
+        assertNull(com.xuyuanlah.droidlauncher.data.IconPackLogic.component(":CALENDAR"))
+    }
 }

@@ -19,6 +19,7 @@ import com.xuyuanlah.droidlauncher.data.FontIds
 import com.xuyuanlah.droidlauncher.data.FontRepository
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
+import com.xuyuanlah.droidlauncher.data.IconPack
 import com.xuyuanlah.droidlauncher.data.InfoLines
 import com.xuyuanlah.droidlauncher.data.NotificationInfo
 import com.xuyuanlah.droidlauncher.data.SettingsRepository
@@ -261,6 +262,22 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             settingsRepository.updateStyle { it.copy(background = BackgroundKind.Image) }
         }
         return saved
+    }
+
+    private val _iconVersion = MutableStateFlow(0)
+
+    /** Bumped when a custom icon is set or reset, so rows reload their icon. */
+    val iconVersion: StateFlow<Int> = _iconVersion.asStateFlow()
+
+    fun installedIconPacks(): List<IconPack> = appRepository.icons.installedPacks()
+
+    fun setCustomIcon(app: AppEntry, uri: Uri) {
+        viewModelScope.launch { if (appRepository.icons.setCustom(app, uri)) _iconVersion.value++ }
+    }
+
+    fun resetIcon(app: AppEntry) {
+        appRepository.icons.clearCustom(app)
+        _iconVersion.value++
     }
 
     fun toggleFavorite(app: AppEntry) {

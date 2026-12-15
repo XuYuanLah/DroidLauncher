@@ -32,6 +32,7 @@ import com.xuyuanlah.droidlauncher.data.City
 import com.xuyuanlah.droidlauncher.data.ClockStyle
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
+import com.xuyuanlah.droidlauncher.data.IconShape
 import com.xuyuanlah.droidlauncher.data.IconStyle
 import com.xuyuanlah.droidlauncher.data.RailSide
 import com.xuyuanlah.droidlauncher.data.Style
@@ -249,10 +250,29 @@ fun RailPage(vm: HomeViewModel, settings: HomeSettings) {
 @Composable
 fun IconsPage(vm: HomeViewModel, settings: HomeSettings) {
     val style = settings.style
-    ChoiceRows(IconStyle.entries.filter { it != IconStyle.Pack }, style.iconStyle, { it.label }) { s ->
-        vm.updateStyle { it.copy(iconStyle = s) }
+    val packs = remember { vm.installedIconPacks() }
+    ChoiceRows(IconStyle.entries, style.iconStyle, { it.label }) { s ->
+        vm.updateStyle { it.copy(iconStyle = s, iconPack = it.iconPack ?: packs.firstOrNull()?.packageName) }
     }
+    if (style.iconStyle == IconStyle.Pack) {
+        SectionTitle("Icon pack")
+        if (packs.isEmpty()) {
+            Hint("No icon packs installed. Any pack made for Nova or ADW launchers works.")
+        } else {
+            ChoiceRows(packs.map { it.packageName }, style.iconPack ?: "", { pkg -> packs.first { it.packageName == pkg }.label }) {
+                pkg -> vm.updateStyle { it.copy(iconPack = pkg) }
+            }
+            Hint("Apps the pack does not cover keep their own icon.")
+        }
+    }
+    if (style.iconStyle == IconStyle.Themed) {
+        Hint("Uses each app's monochrome icon in your text color. Apps without one are shown in grey.")
+    }
+    HorizontalDivider(Modifier.padding(vertical = 12.dp))
     SliderRow("Icon size", style.iconSize, 16..64, step = 2, suffix = " dp") { v -> vm.updateStyle { it.copy(iconSize = v) } }
+    SectionTitle("Shape")
+    ChoiceRows(IconShape.entries, style.iconShape, { it.label }) { shape -> vm.updateStyle { it.copy(iconShape = shape) } }
+    Hint("Long press an app and choose Change icon to use your own picture for it.")
 }
 
 /** Current location or a fixed city, found by name through Open-Meteo geocoding. */

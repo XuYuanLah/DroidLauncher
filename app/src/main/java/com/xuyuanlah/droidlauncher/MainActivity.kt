@@ -7,7 +7,9 @@ import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
@@ -18,9 +20,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.ui.home.AppActions
 import com.xuyuanlah.droidlauncher.ui.home.HomeGestures
 import com.xuyuanlah.droidlauncher.ui.home.HomeScreen
@@ -65,10 +69,22 @@ class MainActivity : ComponentActivity() {
                 val query by viewModel.query.collectAsStateWithLifecycle()
                 val backgroundImage by viewModel.backgroundImage.collectAsStateWithLifecycle()
                 var showSettings by rememberSaveable { mutableStateOf(false) }
-                val iconPx = with(LocalDensity.current) { settings.style.iconSize.dp.roundToPx() }
-                val actions = remember(iconPx) {
+                val iconVersion by viewModel.iconVersion.collectAsStateWithLifecycle()
+                val style = settings.style
+                val iconPx = with(LocalDensity.current) { style.iconSize.dp.roundToPx() }
+                val tint = look.text.toArgb()
+                var iconTarget by remember { mutableStateOf<AppEntry?>(null) }
+                val pickIcon = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+                    val app = iconTarget
+                    if (uri != null && app != null) viewModel.setCustomIcon(app, uri)
+                    iconTarget = null
+                }
+                val actions = remember(iconPx, style.iconStyle, style.iconPack, tint, iconVersion) {
                     AppActions(
-                        loadIcon = { app -> viewModel.appRepository.icon(app, iconPx)?.asImageBitmap() },
+                        loadIcon = { app ->
+                            viewModel.appRepository.icons.icon(app, iconPx, style.iconStyle, tint, style.iconPack)
+                                ?.asImageBitmap()
+                        },
                         isMainProfile = viewModel.appRepository::isMainProfile,
                         launch = viewModel::launch,
                         toggleFavorite = viewModel::toggleFavorite,
@@ -76,6 +92,12 @@ class MainActivity : ComponentActivity() {
                         rename = viewModel::rename,
                         hide = { viewModel.setHidden(it, true) },
                         appInfo = viewModel.appRepository::openAppInfo,
+                        changeIcon = { app ->
+                            iconTarget = app
+                            pickIcon.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        resetIcon = viewModel::resetIcon,
+                        hasCustomIcon = viewModel.appRepository.icons::hasCustom,
                     )
                 }
                 val gestures = remember {

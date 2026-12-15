@@ -15,4 +15,8 @@ class AppActions(
     val rename: (AppEntry, String?) -> Unit,
     val hide: (AppEntry) -> Unit,
     val appInfo: (AppEntry) -> Unit,
+    /** Opens the photo picker to give the app its own icon. */
+    val changeIcon: (AppEntry) -> Unit,
+    val resetIcon: (AppEntry) -> Unit,
+    val hasCustomIcon: (AppEntry) -> Boolean,
 )

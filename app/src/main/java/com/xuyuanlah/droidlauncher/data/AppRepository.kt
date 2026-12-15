@@ -2,13 +2,11 @@ package com.xuyuanlah.droidlauncher.data
 
 import android.content.Context
 import android.content.pm.LauncherApps
-import android.graphics.Bitmap
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
-import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -16,15 +14,13 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
-import java.util.concurrent.ConcurrentHashMap
 
 /** Reads launchable apps through LauncherApps, which also covers work profile and Private Space. */
 class AppRepository(private val context: Context) {
 
     private val launcherApps = context.getSystemService(LauncherApps::class.java)
     private val userManager = context.getSystemService(UserManager::class.java)
-    private val iconCache = ConcurrentHashMap<String, Bitmap>()
+    val icons = IconRepository(context)
 
     /** Emits the full, sorted app list now and again whenever a package is added, removed or changed. */
     fun apps(): Flow<List<AppEntry>> = changes()
@@ -40,12 +36,12 @@ class AppRepository(private val context: Context) {
             override fun onPackagesUnavailable(names: Array<String>, user: UserHandle, replacing: Boolean) = refreshAll()
 
             private fun refresh(packageName: String) {
-                iconCache.keys.removeAll { it.startsWith("$packageName/") }
+                icons.invalidate(packageName)
                 trySend(Unit)
             }
 
             private fun refreshAll() {
-                iconCache.clear()
+                icons.invalidateAll()
                 trySend(Unit)
             }
         }
@@ -73,18 +69,6 @@ class AppRepository(private val context: Context) {
                 }
         }
         return AppListLogic.sortedByLabel(entries) { it.label }
-    }
-
-    /** Badged icon for [app], cached in memory. Call off the main thread. */
-    suspend fun icon(app: AppEntry, sizePx: Int): Bitmap? = withContext(Dispatchers.IO) {
-        iconCache["${app.key}@$sizePx"]?.let { return@withContext it }
-        val info = launcherApps.resolveActivity(
-            android.content.Intent(android.content.Intent.ACTION_MAIN)
-                .addCategory(android.content.Intent.CATEGORY_LAUNCHER)
-                .setComponent(app.component),
-            app.user,
-        ) ?: return@withContext null
-        info.getBadgedIcon(0).toBitmap(sizePx, sizePx).also { iconCache["${app.key}@$sizePx"] = it }
     }
 
     fun launch(app: AppEntry) {

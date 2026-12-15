@@ -26,13 +26,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xuyuanlah.droidlauncher.data.Align
 import com.xuyuanlah.droidlauncher.data.AppEntry
+import com.xuyuanlah.droidlauncher.data.IconShape
 import com.xuyuanlah.droidlauncher.data.IconStyle
 import com.xuyuanlah.droidlauncher.ui.theme.LocalLook
 
@@ -57,11 +61,14 @@ fun AppRow(
     var menuOpen by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
     val context = LocalContext.current
-    val icon by produceState<ImageBitmap?>(null, app.key, look.style.iconStyle, look.style.iconPack) {
-        value = actions.loadIcon(app)
+    // A new AppActions arrives whenever the icon style, size, color or a custom icon changes.
+    val icon by produceState<ImageBitmap?>(null, app.key, actions) { value = actions.loadIcon(app) }
+    val shape = when (look.style.iconShape) {
+        IconShape.Original -> null
+        IconShape.Circle -> CircleShape
+        IconShape.Rounded -> RoundedCornerShape(percent = 22)
+        IconShape.Square -> RectangleShape
     }
-    // Monochrome icons are drawn in the text color, like themed icons on the stock launcher.
-    val tintIcons = look.style.iconStyle == IconStyle.Themed
     // "No icons" is text only, with no space kept for an icon.
     val drawIcon = showIcon && look.style.iconStyle != IconStyle.None
 
@@ -84,8 +91,7 @@ fun AppRow(
                     Image(
                         bitmap = bitmap,
                         contentDescription = if (showLabel) null else app.label,
-                        colorFilter = if (tintIcons) ColorFilter.tint(look.text) else null,
-                        modifier = Modifier.size(iconSize),
+                        modifier = Modifier.size(iconSize).then(if (shape != null) Modifier.clip(shape) else Modifier),
                     )
                 } else {
                     Spacer(Modifier.size(iconSize))
@@ -116,6 +122,10 @@ fun AppRow(
                 DropdownMenuItem(text = { Text("Move down") }, onClick = { menuOpen = false; actions.moveFavorite(app, 1) })
             }
             DropdownMenuItem(text = { Text("Rename") }, onClick = { menuOpen = false; renaming = true })
+            DropdownMenuItem(text = { Text("Change icon") }, onClick = { menuOpen = false; actions.changeIcon(app) })
+            if (actions.hasCustomIcon(app)) {
+                DropdownMenuItem(text = { Text("Reset icon") }, onClick = { menuOpen = false; actions.resetIcon(app) })
+            }
             DropdownMenuItem(text = { Text("Hide") }, onClick = { menuOpen = false; actions.hide(app) })
             DropdownMenuItem(text = { Text("App info") }, onClick = { menuOpen = false; actions.appInfo(app) })
             if (actions.isMainProfile(app)) {

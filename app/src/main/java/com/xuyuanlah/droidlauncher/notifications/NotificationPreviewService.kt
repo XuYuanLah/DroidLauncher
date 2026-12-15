@@ -45,7 +45,8 @@ class NotificationPreviewService : NotificationListenerService() {
     private fun publish() {
         val active = runCatching { activeNotifications?.toList() }.getOrNull().orEmpty()
         val byKey = active.associateBy { it.key }
-        val pick = InfoLogic.latestNotification(active.map(::describe), packageName)
+        val blocked = blockedPackages
+        val pick = InfoLogic.latestNotification(active.filter { it.packageName !in blocked }.map(::describe), packageName)
         latest.value = pick?.let { byKey[it.key] }?.let(::toInfo)
     }
 
@@ -89,6 +90,16 @@ class NotificationPreviewService : NotificationListenerService() {
 
     companion object {
         private val latest = MutableStateFlow<NotificationInfo?>(null)
+
+        @Volatile
+        private var blockedPackages: Set<String> = emptySet()
+
+        /** Packages the user excluded from the preview; re-picks the preview right away. */
+        fun setBlocked(packages: Set<String>) {
+            if (packages == blockedPackages) return
+            blockedPackages = packages
+            instance?.publish()
+        }
 
         /** The notification to preview, or null when there is none or access is off. */
         val preview: StateFlow<NotificationInfo?> = latest.asStateFlow()

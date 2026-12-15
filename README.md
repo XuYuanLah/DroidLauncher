@@ -14,7 +14,8 @@ First skeleton:
   to about 1 km, or a fixed city searched in settings. °C or °F.
 - Next event: the next timed event left today from the system calendar (tap opens it). Needs
   calendar access, asked for when the line is turned on in settings.
-- Notification preview: the single most recent notification (app, age, sender, first line).
+- Notification preview: the single most recent notification (app, age, sender, first line), from
+  the apps you allow in settings.
   Tap opens it, swipe sideways dismisses it. Needs Notification access, opened from settings.
   On a sideloaded install Android may first ask you to "Allow restricted settings" in App info.
 - Up to 9 favorite apps, added and removed by long press.
@@ -31,7 +32,7 @@ First skeleton:
     your own .ttf or .otf files; separate font, size and weight for clock, info lines and labels.
   - Colors and theme: light, dark or follow system; text and accent colors; accent from wallpaper.
   - Background: system wallpaper, a picked image (blur, dim), a solid color or a gradient.
-  - Favorites and app list: 1 to 9 slots, labels and icons on or off, hidden apps.
+  - Favorites and app list: 1 to 9 slots, labels and icons on or off, A-Z or most-used order, hidden apps.
   - A-Z rail: left or right, letter size, haptics, always visible or only while touched.
   - App icons: system, monochrome (each app's themed layer in the text color), an installed Nova or
     ADW icon pack, or none; size and shape. Long press an app, Change icon, to use your own picture.
@@ -58,5 +59,5 @@ Needs JDK 17 or newer and the Android SDK (Android Studio sets this up).
 
 GitHub Actions builds every pull request and uploads the debug APK as a workflow artifact.
 
-After installing, press Home and pick DroidLauncher, or open it and long press empty space,
-then "Set DroidLauncher as the default home app".
+After installing, open DroidLauncher: a welcome card offers to make it your home app. You can also
+press Home and pick it, or long press empty space and use the button at the top of settings.

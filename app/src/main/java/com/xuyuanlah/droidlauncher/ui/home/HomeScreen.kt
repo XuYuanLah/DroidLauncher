@@ -25,6 +25,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
@@ -75,6 +76,10 @@ fun HomeScreen(
     actions: AppActions,
     onGesture: (Gesture) -> Unit,
     backgroundImage: Bitmap?,
+    showWelcome: Boolean,
+    isDefaultHome: Boolean,
+    onRequestDefaultHome: () -> Unit,
+    onDismissWelcome: () -> Unit,
     onModeChange: (ListMode) -> Unit,
     onQueryChange: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -114,7 +119,8 @@ fun HomeScreen(
     LaunchedEffect(railSelection, mode, sections) {
         val letter = railSelection ?: return@LaunchedEffect
         if (mode != ListMode.AllApps || letter == FAVORITES_SYMBOL) return@LaunchedEffect
-        AppListLogic.indexForLetter(sections, letter)?.let { listState.scrollToItem(it) }
+        // Works for A-Z and most-used order alike: jump to the first app under that letter or the next one.
+        AppListLogic.indexForLetterAnyOrder(sections, letter)?.let { listState.scrollToItem(it) }
     }
 
     // Swipes only count on the calm home view; in the lists they scroll.
@@ -272,6 +278,25 @@ private class SwipeTracker(private val thresholdPx: Float) {
         totalX = 0f
         totalY = 0f
         fired = false
+    }
+}
+
+/** First-run card: how to reach settings and search, and the offer to become the default home app. */
+@Composable
+private fun Welcome(isDefaultHome: Boolean, onRequestDefaultHome: () -> Unit, onDismiss: () -> Unit) {
+    val look = LocalLook.current
+    Column(Modifier.fillMaxWidth()) {
+        Text("Welcome to DroidLauncher", style = look.info)
+        Text(
+            "Long press empty space for settings. Swipe up to search. Touch the letters to see every app.",
+            style = look.info.copy(color = look.dimText, fontSize = look.info.fontSize * 0.9f),
+        )
+        Row {
+            if (!isDefaultHome) {
+                TextButton(onClick = onRequestDefaultHome) { Text("Make it my home app", color = look.accent) }
+            }
+            TextButton(onClick = onDismiss) { Text("Got it", color = look.accent) }
+        }
     }
 }
 

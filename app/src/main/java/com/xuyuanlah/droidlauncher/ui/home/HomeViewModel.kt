@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.data.AppListLogic
 import com.xuyuanlah.droidlauncher.data.AppRepository
+import com.xuyuanlah.droidlauncher.data.AppSort
 import com.xuyuanlah.droidlauncher.data.BackgroundKind
 import com.xuyuanlah.droidlauncher.data.BackgroundRepository
 import com.xuyuanlah.droidlauncher.data.CalendarRepository
@@ -83,8 +84,17 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /** The A-Z list: every app the user has not hidden. */
-    val apps: StateFlow<List<AppEntry>> = combine(allApps, settings) { all, s -> all.filter { it.key !in s.hidden } }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val apps: StateFlow<List<AppEntry>> = combine(allApps, settings) { all, s ->
+        val shown = all.filter { it.key !in s.hidden }
+        if (s.style.appSort == AppSort.MostUsed) AppListLogic.sortedByUse(shown, s.launchCounts) { it.key } else shown
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    init {
+        // The notification listener runs in this process; keep its blocklist in step with settings.
+        viewModelScope.launch {
+            settings.map { it.notificationBlocked }.distinctUntilChanged().collect { NotificationPreviewService.setBlocked(it) }
+        }
+    }
 
     /** Hidden apps, for the list in settings where they can be shown again. */
     val hiddenApps: StateFlow<List<AppEntry>> = combine(allApps, settings) { all, s -> all.filter { it.key in s.hidden } }
@@ -201,6 +211,15 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun launch(app: AppEntry) {
         appRepository.launch(app)
         setMode(ListMode.Favorites)
+        viewModelScope.launch { settingsRepository.countLaunch(app.key) }
+    }
+
+    fun setNotificationBlocked(packageName: String, blocked: Boolean) {
+        viewModelScope.launch { settingsRepository.setNotificationBlocked(packageName, blocked) }
+    }
+
+    fun dismissWelcome() {
+        viewModelScope.launch { settingsRepository.setOnboarded() }
     }
 
     fun moveFavorite(app: AppEntry, delta: Int) {

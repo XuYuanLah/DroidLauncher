@@ -27,6 +27,8 @@ enum class IconStyle(val label: String) {
     None("No icons"),
 }
 
+enum class AppSort(val label: String) { Alphabetical("A to Z"), MostUsed("Most used first") }
+
 enum class IconShape(val label: String) {
     Original("As the app made it"),
     Circle("Circle"),
@@ -111,6 +113,7 @@ data class Style(
     val favoriteSlots: Int = AppListLogic.MAX_FAVORITES,
     val favoriteLabels: Boolean = true,
     val favoriteIcons: Boolean = true,
+    val appSort: AppSort = AppSort.Alphabetical,
 
     val railSide: RailSide = RailSide.Right,
     val railLetterSize: Int = 11,
@@ -205,6 +208,7 @@ object StyleCodec {
         "favoriteSlots" to "${s.favoriteSlots}",
         "favoriteLabels" to "${s.favoriteLabels}",
         "favoriteIcons" to "${s.favoriteIcons}",
+        "appSort" to s.appSort.name,
         "railSide" to s.railSide.name,
         "railLetterSize" to "${s.railLetterSize}",
         "railHaptics" to "${s.railHaptics}",
@@ -248,6 +252,7 @@ object StyleCodec {
             favoriteSlots = int("favoriteSlots", d.favoriteSlots, 1..AppListLogic.MAX_FAVORITES),
             favoriteLabels = bool("favoriteLabels", d.favoriteLabels),
             favoriteIcons = bool("favoriteIcons", d.favoriteIcons),
+            appSort = enumOr(m["appSort"], d.appSort),
             railSide = enumOr(m["railSide"], d.railSide),
             railLetterSize = int("railLetterSize", d.railLetterSize, 8..20),
             railHaptics = bool("railHaptics", d.railHaptics),

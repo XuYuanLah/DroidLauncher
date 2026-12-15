@@ -94,4 +94,26 @@ object AppListLogic {
         text.orEmpty().lineSequence()
             .mapNotNull { line -> line.split('\t', limit = 2).takeIf { it.size == 2 && it[0].isNotEmpty() } }
             .associate { it[0] to it[1] }
+
+    /** Most launched first; ties keep the A-Z order of [items]. */
+    fun <T> sortedByUse(items: List<T>, counts: Map<String, Int>, key: (T) -> String): List<T> =
+        items.sortedByDescending { counts[key(it)] ?: 0 }
+
+    /** First index whose section is [letter] or the next letter that has apps, for lists in any order. */
+    fun indexForLetterAnyOrder(sections: List<Char>, letter: Char): Int? {
+        val target = RAIL_LETTERS.indexOf(letter).takeIf { it >= 0 } ?: return null
+        return RAIL_LETTERS.drop(target).firstNotNullOfOrNull { l -> sections.indexOf(l).takeIf { it >= 0 } }
+    }
+
+    /** Launch counts stored as "key<TAB>count" lines. */
+    fun encodeCounts(counts: Map<String, Int>): String = counts.entries.joinToString("\n") { "${it.key}\t${it.value}" }
+
+    fun decodeCounts(text: String?): Map<String, Int> =
+        text.orEmpty().lineSequence()
+            .mapNotNull { line ->
+                val parts = line.split('\t')
+                val count = parts.getOrNull(1)?.toIntOrNull()
+                if (parts.size == 2 && parts[0].isNotEmpty() && count != null) parts[0] to count else null
+            }
+            .toMap()
 }

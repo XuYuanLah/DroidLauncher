@@ -66,4 +66,25 @@ class AppListLogicTest {
         assertEquals("Two lines", AppListLogic.cleanLabel(" Two\nlines "))
         assertNull(AppListLogic.cleanLabel("  \t "))
     }
+
+    @Test
+    fun sortedByUse_keepsAlphabeticalTies() {
+        val apps = listOf("Camera", "Gmail", "Maps", "Notion")
+        val counts = mapOf("Maps" to 5, "Gmail" to 5, "Notion" to 1)
+        assertEquals(listOf("Gmail", "Maps", "Notion", "Camera"), AppListLogic.sortedByUse(apps, counts) { it })
+    }
+
+    @Test
+    fun indexForLetterAnyOrder_findsFirstMatch() {
+        val sections = listOf('M', 'G', 'C', 'G')
+        assertEquals(1, AppListLogic.indexForLetterAnyOrder(sections, 'G'))
+        assertEquals(0, AppListLogic.indexForLetterAnyOrder(sections, 'H'))
+        assertNull(AppListLogic.indexForLetterAnyOrder(sections, 'N'))
+    }
+
+    @Test
+    fun counts_roundTrip() {
+        val counts = mapOf("a/b#0" to 3, "c/d#0" to 12)
+        assertEquals(counts, AppListLogic.decodeCounts(AppListLogic.encodeCounts(counts)))
+    }
 }

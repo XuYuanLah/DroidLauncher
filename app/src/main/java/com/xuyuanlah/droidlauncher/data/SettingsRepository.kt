@@ -31,6 +31,12 @@ data class HomeSettings(
     /** Keys of apps left out of the A-Z list and search. */
     val hidden: Set<String> = emptySet(),
     val style: Style = Style(),
+    /** App key to how many times it was opened from the launcher, for the most-used sort. */
+    val launchCounts: Map<String, Int> = emptyMap(),
+    /** Packages whose notifications never show in the preview. */
+    val notificationBlocked: Set<String> = emptySet(),
+    /** The first-run welcome card was dismissed. */
+    val onboarded: Boolean = false,
 )
 
 /**
@@ -44,6 +50,9 @@ class SettingsRepository(private val context: Context) {
     private val favoritesKey = stringPreferencesKey("favorites")
     private val notificationContentKey = booleanPreferencesKey("notification_content")
     private val styleKey = stringPreferencesKey("style")
+    private val launchCountsKey = stringPreferencesKey("launch_counts")
+    private val notificationBlockedKey = stringPreferencesKey("notification_blocked")
+    private val onboardedKey = booleanPreferencesKey("onboarded")
     private val renamesKey = stringPreferencesKey("renames")
     private val hiddenKey = stringPreferencesKey("hidden")
     private val weatherFahrenheitKey = booleanPreferencesKey("weather_fahrenheit")
@@ -59,6 +68,9 @@ class SettingsRepository(private val context: Context) {
             renames = AppListLogic.decodeRenames(prefs[renamesKey]),
             hidden = prefs[hiddenKey].splitKeys().toSet(),
             style = StyleCodec.decode(prefs[styleKey]),
+            launchCounts = AppListLogic.decodeCounts(prefs[launchCountsKey]),
+            notificationBlocked = prefs[notificationBlockedKey].splitKeys().toSet(),
+            onboarded = prefs[onboardedKey] ?: false,
             notificationContent = prefs[notificationContentKey] ?: true,
             weatherFahrenheit = prefs[weatherFahrenheitKey] ?: false,
             weatherCity = prefs[cityNameKey]?.let { name ->
@@ -105,6 +117,26 @@ class SettingsRepository(private val context: Context) {
             prefs[favoritesKey] = AppListLogic.toggleFavorite(prefs[favoritesKey].splitKeys(), key, slots)
                 .joinToString(SEPARATOR)
         }
+    }
+
+    suspend fun countLaunch(key: String) {
+        context.dataStore.edit { prefs ->
+            val counts = AppListLogic.decodeCounts(prefs[launchCountsKey]).toMutableMap()
+            counts[key] = (counts[key] ?: 0) + 1
+            prefs[launchCountsKey] = AppListLogic.encodeCounts(counts)
+        }
+    }
+
+    suspend fun setNotificationBlocked(packageName: String, blocked: Boolean) {
+        context.dataStore.edit { prefs ->
+            val current = prefs[notificationBlockedKey].splitKeys()
+            prefs[notificationBlockedKey] =
+                (if (blocked) current + packageName else current - packageName).distinct().joinToString(SEPARATOR)
+        }
+    }
+
+    suspend fun setOnboarded() {
+        context.dataStore.edit { it[onboardedKey] = true }
     }
 
     /** Applies [change] to the stored look and layout in one atomic edit. */

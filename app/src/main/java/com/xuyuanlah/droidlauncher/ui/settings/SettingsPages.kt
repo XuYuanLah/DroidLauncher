@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xuyuanlah.droidlauncher.data.Align
+import com.xuyuanlah.droidlauncher.data.AppSort
 import com.xuyuanlah.droidlauncher.data.BackgroundKind
 import com.xuyuanlah.droidlauncher.data.City
 import com.xuyuanlah.droidlauncher.data.ClockStyle
@@ -156,6 +157,16 @@ fun NotificationsPage(vm: HomeViewModel, settings: HomeSettings) {
     SwitchRow("Show sender and message", settings.notificationContent, vm::setNotificationContent)
     Hint("Off shows only the app name and time. Tap the preview to open it, swipe it sideways to dismiss it.")
     if (!grants.notifications) NotificationGrantRow()
+
+    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionTitle("Apps that may show a preview")
+    val apps by vm.apps.collectAsStateWithLifecycle()
+    // One switch per app package; an app with several launcher entries appears once.
+    val packages = remember(apps) { apps.distinctBy { it.component.packageName } }
+    packages.forEach { app ->
+        val pkg = app.component.packageName
+        SwitchRow(app.label, pkg !in settings.notificationBlocked) { allowed -> vm.setNotificationBlocked(pkg, !allowed) }
+    }
 }
 
 @Composable
@@ -224,6 +235,11 @@ fun AppsPage(vm: HomeViewModel, settings: HomeSettings) {
     SwitchRow("Show labels", style.favoriteLabels) { v -> vm.updateStyle { it.copy(favoriteLabels = v) } }
     SwitchRow("Show icons", style.favoriteIcons) { v -> vm.updateStyle { it.copy(favoriteIcons = v) } }
     Hint("Long press a favorite to move it up or down.")
+
+    HorizontalDivider(Modifier.padding(vertical = 12.dp))
+    SectionTitle("A-Z list order")
+    ChoiceRows(AppSort.entries, style.appSort, { it.label }) { sort -> vm.updateStyle { it.copy(appSort = sort) } }
+    Hint("Most used counts launches from this launcher. The letters still jump to the first app under each letter.")
 
     HorizontalDivider(Modifier.padding(vertical = 12.dp))
     SectionTitle("Hidden apps")

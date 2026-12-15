@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xuyuanlah.droidlauncher.data.FontIds
+import com.xuyuanlah.droidlauncher.data.GoogleFontsLogic
 import com.xuyuanlah.droidlauncher.data.HomeSettings
 import com.xuyuanlah.droidlauncher.data.Style
 import com.xuyuanlah.droidlauncher.data.TextSpec
@@ -48,6 +49,7 @@ fun FontsPage(vm: HomeViewModel, settings: HomeSettings) {
     val imported by vm.importedFonts.collectAsStateWithLifecycle()
     val scope = rememberCoroutineScope()
     var importFailed by remember { mutableStateOf(false) }
+    var browsing by remember { mutableStateOf(false) }
     val pickFont = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch { importFailed = vm.importFont(uri) == null }
     }
@@ -83,16 +85,27 @@ fun FontsPage(vm: HomeViewModel, settings: HomeSettings) {
     imported.forEach { name ->
         val id = FontIds.fileId(name)
         Row(Modifier.bubble(), verticalAlignment = Alignment.CenterVertically) {
-            Text(FontIds.displayName(id), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    FontIds.displayName(id),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontFamily = remember(id) { family(id, 400, vm.fontRepository) },
+                )
+                Subtitle(if (name.endsWith(GoogleFontsLogic.FAMILY_SUFFIX)) "From Google Fonts" else "Imported file")
+            }
             TextButton(onClick = { vm.deleteFont(id) }) { Text("Delete") }
         }
     }
+    if (imported.isEmpty()) Hint("Fonts you download or import show up here and in every font list above.")
+    TextButton(onClick = { browsing = true }) { Text("Browse Google Fonts") }
     // Font files come with many MIME types depending on the app that serves them.
     TextButton(onClick = { pickFont.launch(arrayOf("font/*", "application/x-font-ttf", "application/x-font-otf", "application/octet-stream")) }) {
         Text("Import a .ttf or .otf file")
     }
     if (importFailed) Hint("That file is not a font Android can read.")
     Hint("Bundled fonts are under the SIL Open Font License.")
+
+    if (browsing) GoogleFontsBrowser(vm, onDismiss = { browsing = false })
 }
 
 @Composable
@@ -150,11 +163,26 @@ private fun FontDialog(
     onDismiss: () -> Unit,
 ) {
     val ids = FontIds.SYSTEM.keys.toList() + FontIds.BUNDLED.keys.toList() + imported.map(FontIds::fileId)
+    var browsing by remember { mutableStateOf(false) }
+    if (browsing) {
+        // Picking a family here downloads it if needed and uses it right away.
+        GoogleFontsBrowser(vm, onDismiss = { browsing = false }, onUse = { id -> browsing = false; onPick(id) })
+        return
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Font") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
+                Text(
+                    "Get more from Google Fonts…",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { browsing = true }
+                        .padding(vertical = 10.dp),
+                )
                 ids.forEach { id ->
                     Text(
                         text = FontIds.displayName(id) + if (id == selected) "  ✓" else "",

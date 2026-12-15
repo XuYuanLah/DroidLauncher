@@ -53,7 +53,10 @@ fun ThemesPage(vm: HomeViewModel, settings: HomeSettings) {
         return
     }
 
-    Button(onClick = { editingId = "" }, modifier = Modifier.fillMaxWidth()) { Text("Create a theme") }
+    Button(onClick = {
+        vm.keepActiveThemeIcons()
+        editingId = ""
+    }, modifier = Modifier.fillMaxWidth()) { Text("Create a theme") }
     Hint("Starts from your current look. Each step changes the home screen right away; save at the end.")
 
     SectionGap()
@@ -62,9 +65,14 @@ fun ThemesPage(vm: HomeViewModel, settings: HomeSettings) {
     settings.themes.forEach { theme ->
         Column(Modifier.bubble()) {
             RowTitle(theme.name)
+            val customIcons = remember(theme.id, settings.themes) { vm.themeIconCount(theme) }
             Subtitle(
-                listOf(theme.style.themeMode.label, theme.style.background.label, theme.style.iconStyle.label)
-                    .joinToString(" · "),
+                listOfNotNull(
+                    theme.style.themeMode.label,
+                    theme.style.background.label,
+                    theme.style.iconStyle.label,
+                    customIcons?.takeIf { it > 0 }?.let { if (it == 1) "1 custom icon" else "$it custom icons" },
+                ).joinToString(" · "),
             )
             Row {
                 TextButton(onClick = { vm.applyTheme(theme) }) { Text("Apply") }
@@ -107,6 +115,7 @@ private fun ThemeEditor(vm: HomeViewModel, settings: HomeSettings, existing: Sav
             IconsPage(vm, settings)
             SectionGap()
             SectionTitle("Edit icons one by one")
+            Hint("Icons you change here belong to this theme. Other themes keep their own.")
             AppIconEditor(vm, settings)
         }
         "Clock" -> {
@@ -157,7 +166,7 @@ private fun ThemeEditor(vm: HomeViewModel, settings: HomeSettings, existing: Sav
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Hint("Saves the wallpaper, icons, clock, fonts, colors and global settings you see now.")
+            Hint("Saves the wallpaper, icons (with any you changed one by one), clock, fonts, colors and global settings you see now.")
         }
     }
 

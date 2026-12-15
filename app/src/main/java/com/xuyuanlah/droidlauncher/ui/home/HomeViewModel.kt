@@ -27,6 +27,8 @@ import com.xuyuanlah.droidlauncher.data.FontIds
 import com.xuyuanlah.droidlauncher.data.Gesture
 import com.xuyuanlah.droidlauncher.data.GestureActions
 import com.xuyuanlah.droidlauncher.data.FontRepository
+import com.xuyuanlah.droidlauncher.data.GoogleFont
+import com.xuyuanlah.droidlauncher.data.GoogleFontsRepository
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
 import com.xuyuanlah.droidlauncher.data.MusicInfo
@@ -100,6 +102,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val weatherRepository = WeatherRepository(application)
     private val lyricsRepository = LyricsRepository(application)
     val fontRepository = FontRepository(application)
+    val googleFonts = GoogleFontsRepository(application, fontRepository)
     private val backgroundRepository = BackgroundRepository(application)
     private val musicRepository = MusicRepository(application)
     val usageRepository = UsageRepository(application)
@@ -389,22 +392,48 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Saves the current look as a theme named [name]; with [id] it overwrites that theme.
-     * The current background picture is kept with it. Returns the theme's id.
+     * The current background picture and per-app icons are kept with it. Returns the theme's id.
      */
     suspend fun saveTheme(name: String, id: String? = null): String {
         val themeId = id ?: ThemeLogic.newId(settings.value.themes, System.currentTimeMillis())
         backgroundRepository.saveForTheme(themeId)
+        appRepository.icons.saveForTheme(themeId)
         settingsRepository.updateThemes { ThemeLogic.upsert(it, SavedTheme(themeId, ThemeLogic.clean(name), settings.value.style)) }
+        settingsRepository.setActiveTheme(themeId)
         return themeId
     }
 
-    /** Applies a saved theme's look (and picture) to the home screen. */
+    /**
+     * Applies a saved theme's look, picture and per-app icons to the home screen. Icons changed
+     * since the last theme was applied go back to that theme first, so each theme keeps its own.
+     */
     fun applyTheme(theme: SavedTheme) {
         viewModelScope.launch {
+            val s = settings.value
+            val previous = s.activeTheme
+            if (previous != null && previous != theme.id && s.themes.any { it.id == previous }) {
+                appRepository.icons.saveForTheme(previous)
+            }
             if (backgroundRepository.restoreFromTheme(theme.id)) backgroundVersion.value = backgroundRepository.version()
+            if (appRepository.icons.restoreFromTheme(theme.id)) _iconVersion.value++
             settingsRepository.updateStyle { ThemeLogic.apply(it, theme.style) }
+            settingsRepository.setActiveTheme(theme.id)
         }
     }
+
+    /**
+     * Copies the live per-app icons to the theme applied last. Called before a new theme is made from
+     * the current look, so icon edits made for the new theme don't leak back into the old one.
+     */
+    fun keepActiveThemeIcons() {
+        val s = settings.value
+        val active = s.activeTheme ?: return
+        if (s.themes.none { it.id == active }) return
+        viewModelScope.launch { appRepository.icons.saveForTheme(active) }
+    }
+
+    /** How many per-app icons [theme] keeps; null for a theme saved before themes kept icons. */
+    fun themeIconCount(theme: SavedTheme): Int? = appRepository.icons.themeIconCount(theme.id)
 
     fun renameTheme(theme: SavedTheme, name: String) {
         viewModelScope.launch {
@@ -416,6 +445,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             settingsRepository.updateThemes { list -> list.filterNot { it.id == theme.id } }
             backgroundRepository.deleteForTheme(theme.id)
+            appRepository.icons.deleteForTheme(theme.id)
+            if (settings.value.activeTheme == theme.id) settingsRepository.setActiveTheme(null)
         }
     }
 
@@ -457,10 +488,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     fun runGesture(gesture: Gesture): Boolean {
         val action = settings.value.style.gestures[gesture] ?: GestureActions.NONE
         GestureActions.appKey(action)?.let { key ->
-            apps.value.firstOrNull { it.key == key }?.let(::launch)
+            // Hidden apps count too: hiding only keeps an app out of the A-Z list.
+            allApps.value.firstOrNull { it.key == key }?.let(::launch)
             return false
         }
         when (action) {
+            GestureActions.CAMERA -> SystemActions.openCamera(getApplication())
             GestureActions.SEARCH -> setMode(ListMode.Search)
             GestureActions.ALL_APPS -> setMode(ListMode.AllApps)
             GestureActions.NOTIFICATIONS -> expandNotifications()
@@ -571,6 +604,14 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         return id
     }
 
+    /** Downloads a Google Fonts family and returns its font id, or null when that failed. */
+    suspend fun downloadGoogleFont(font: GoogleFont): String? {
+        val id = googleFonts.download(font) ?: return null
+        _importedFonts.value = fontRepository.imported()
+        _fontsVersion.value++
+        return id
+    }
+
     /** Deletes an imported font; text that used it goes back to the system font. */
     fun deleteFont(id: String) {
         fontRepository.delete(id)
@@ -578,7 +619,12 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _fontsVersion.value++
         updateStyle { s ->
             fun TextSpec.reset() = if (font == id) copy(font = FontIds.SANS) else this
-            s.copy(clockText = s.clockText.reset(), infoText = s.infoText.reset(), labelText = s.labelText.reset())
+            s.copy(
+                clockText = s.clockText.reset(),
+                infoText = s.infoText.reset(),
+                labelText = s.labelText.reset(),
+                lyricsText = s.lyricsText.reset(),
+            )
         }
     }
 

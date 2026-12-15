@@ -225,4 +225,37 @@ class IconRepository(private val context: Context) {
         customFile(app).delete()
         invalidate(app.component.packageName)
     }
+
+    // ---- Per-theme icons ----
+    // The live icons folder is what the home screen draws. Saving a theme copies it to the theme's own
+    // folder; applying the theme copies that folder back, so each theme keeps its own per-app icons.
+
+    private fun themeDir(themeId: String) = File(File(context.filesDir, "themes"), "$themeId-icons")
+
+    /** Keeps a copy of every per-app icon with a saved theme (an empty folder when there are none). */
+    suspend fun saveForTheme(themeId: String) = withContext(Dispatchers.IO) {
+        val target = themeDir(themeId)
+        target.deleteRecursively()
+        target.mkdirs()
+        customDir.listFiles()?.filter { it.isFile }?.forEach { it.copyTo(File(target, it.name), overwrite = true) }
+    }
+
+    /**
+     * Makes a saved theme's per-app icons the live ones. Returns false, changing nothing, for a
+     * theme saved before themes kept icons: those leave the current icons as they are.
+     */
+    suspend fun restoreFromTheme(themeId: String): Boolean = withContext(Dispatchers.IO) {
+        val source = themeDir(themeId)
+        if (!source.isDirectory) return@withContext false
+        customDir.deleteRecursively()
+        customDir.mkdirs()
+        source.listFiles()?.filter { it.isFile }?.forEach { it.copyTo(File(customDir, it.name), overwrite = true) }
+        cache.clear()
+        true
+    }
+
+    /** How many per-app icons a saved theme keeps, or null when it keeps none of its own. */
+    fun themeIconCount(themeId: String): Int? = themeDir(themeId).takeIf { it.isDirectory }?.listFiles()?.size
+
+    suspend fun deleteForTheme(themeId: String) = withContext(Dispatchers.IO) { themeDir(themeId).deleteRecursively() }
 }

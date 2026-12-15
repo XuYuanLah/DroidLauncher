@@ -1,5 +1,6 @@
 package com.xuyuanlah.droidlauncher.ui.home
 
+import android.media.AudioManager
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -61,8 +62,11 @@ private val BUBBLE_SIZE = 56.dp
 private val BUBBLE_GAP = 14.dp
 private val RAIL_PADDING = 8.dp
 
+/** Quiet click per letter; this AudioManager call plays even when system touch sounds are off. */
+private const val RAIL_CLICK_VOLUME = 0.2f
+
 /**
- * Vertical letter rail. Responds on first touch and while dragging; one haptic tick per new letter.
+ * Vertical letter rail. Responds on first touch and while dragging; one soft haptic tick (and, if turned on, a quiet click) per new letter.
  * [onSymbol] gets [FAVORITES_SYMBOL] for the star, otherwise a letter from [AppListLogic.RAIL_LETTERS].
  * The gear at the bottom only highlights while dragged over, and opens settings ([onSettings]) when the
  * finger lifts on it, so sliding past # to the end of the rail never opens settings by accident.
@@ -97,6 +101,8 @@ fun AzRail(
     val currentOnSettings by rememberUpdatedState(onSettings)
     var onGear by remember { mutableStateOf(false) }
     val haptics by rememberUpdatedState(style.railHaptics)
+    val sound by rememberUpdatedState(style.railSound)
+    val audio = remember(view) { view.context.getSystemService(AudioManager::class.java) }
     var lastIndex by remember { mutableIntStateOf(-1) }
     var fingerY by remember { mutableFloatStateOf(0f) }
     var bubble by remember { mutableStateOf<Char?>(null) }
@@ -126,7 +132,9 @@ fun AzRail(
                         if (index != lastIndex) {
                             lastIndex = index
                             bubble = symbols[index]
-                            if (haptics) view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            // The light, frequent tick made for sliders and scrubbing, softer than CLOCK_TICK.
+                            if (haptics) view.performHapticFeedback(HapticFeedbackConstants.SEGMENT_FREQUENT_TICK)
+                            if (sound) audio?.playSoundEffect(AudioManager.FX_KEY_CLICK, RAIL_CLICK_VOLUME)
                             onGear = symbols[index] == SETTINGS_SYMBOL
                             if (!onGear) currentOnSymbol(symbols[index])
                         }

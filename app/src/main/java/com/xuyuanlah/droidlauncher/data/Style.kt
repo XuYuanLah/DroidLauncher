@@ -115,6 +115,8 @@ data class Style(
     val favoriteLabels: Boolean = true,
     val favoriteIcons: Boolean = true,
     val appSort: AppSort = AppSort.Alphabetical,
+    /** Search also offers a call, a sum's result, a timer and a web search for what is typed. */
+    val quickActions: Boolean = true,
 
     val railSide: RailSide = RailSide.Right,
     val railLetterSize: Int = 11,
@@ -221,6 +223,7 @@ object StyleCodec {
         "favoriteLabels" to "${s.favoriteLabels}",
         "favoriteIcons" to "${s.favoriteIcons}",
         "appSort" to s.appSort.name,
+        "quickActions" to "${s.quickActions}",
         "railSide" to s.railSide.name,
         "railLetterSize" to "${s.railLetterSize}",
         "railHaptics" to "${s.railHaptics}",
@@ -271,6 +274,7 @@ object StyleCodec {
             favoriteLabels = bool("favoriteLabels", d.favoriteLabels),
             favoriteIcons = bool("favoriteIcons", d.favoriteIcons),
             appSort = enumOr(m["appSort"], d.appSort),
+            quickActions = bool("quickActions", d.quickActions),
             railSide = enumOr(m["railSide"], d.railSide),
             railLetterSize = int("railLetterSize", d.railLetterSize, 8..20),
             railHaptics = bool("railHaptics", d.railHaptics),

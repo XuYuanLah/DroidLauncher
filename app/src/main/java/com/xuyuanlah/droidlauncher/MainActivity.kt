@@ -172,6 +172,7 @@ class MainActivity : ComponentActivity() {
                         onDismissNotification = viewModel::dismissNotification,
                         musicControls = musicControls,
                         onReorderFavorites = viewModel::reorderFavorites,
+                        onQuickAction = viewModel::runQuickAction,
                     )
                 }
             }

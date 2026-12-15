@@ -120,6 +120,8 @@ fun HomeScreen(
     onReorderFavorites: (List<String>) -> Unit = {},
     /** Runs a search quick action: call, copy a result, start a timer, search the web. */
     onQuickAction: (QuickAction) -> Unit = {},
+    /** The optional widget, drawn under the favorites on the home view only. */
+    widgetSlot: (@Composable () -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val look = LocalLook.current
@@ -297,6 +299,7 @@ fun HomeScreen(
                     }
 
                     val showList = mode != ListMode.Favorites || HomeElement.Favorites in settings.visible
+                    val showWidget = mode == ListMode.Favorites && widgetSlot != null
                     if (showList) {
                         if (shown.isEmpty() && mode == ListMode.Favorites) {
                             Text(
@@ -310,7 +313,8 @@ fun HomeScreen(
                         }
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxWidth().weight(1f).fadingEdges(listState),
+                            // With a widget, the favorites take only the room they need so it sits right under them.
+                            modifier = Modifier.fillMaxWidth().weight(1f, fill = !showWidget).fadingEdges(listState),
                         ) {
                             items(quickTop, key = { "quick:" + it.kind }) { action ->
                                 QuickActionRow(action, onQuickAction, Modifier.animateItem())
@@ -373,6 +377,16 @@ fun HomeScreen(
                                 QuickActionRow(action, onQuickAction, Modifier.animateItem())
                             }
                         }
+                    }
+                    if (showWidget && widgetSlot != null) {
+                        Spacer(Modifier.height(16.dp))
+                        Box(
+                            Modifier.graphicsLayer {
+                                val p = staggered(entrance.value, favorites.size + 1)
+                                alpha = p
+                                translationY = (1f - p) * risePx
+                            },
+                        ) { widgetSlot() }
                     }
                 }
                 if (style.railSide == RailSide.Right) rail()

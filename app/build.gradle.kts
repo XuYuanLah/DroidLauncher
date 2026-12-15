@@ -18,8 +18,8 @@ android {
         applicationId = "com.xuyuanlah.droidlauncher"
         minSdk = 35 // Android 15
         targetSdk = 36 // Android 16
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
     }
 
     // English only: drops the translations that AndroidX libraries carry for strings this app never shows.

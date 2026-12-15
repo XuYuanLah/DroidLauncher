@@ -1,6 +1,8 @@
 package com.xuyuanlah.droidlauncher
 
 import android.app.role.RoleManager
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -16,6 +18,8 @@ import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -35,6 +39,8 @@ import com.xuyuanlah.droidlauncher.ui.home.AppActions
 import com.xuyuanlah.droidlauncher.ui.home.FolderActions
 import com.xuyuanlah.droidlauncher.ui.home.HomeScreen
 import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
+import com.xuyuanlah.droidlauncher.ui.home.HomeWidget
+import com.xuyuanlah.droidlauncher.ui.home.NudgeScreen
 import com.xuyuanlah.droidlauncher.ui.home.ListMode
 import com.xuyuanlah.droidlauncher.ui.home.MusicControls
 import com.xuyuanlah.droidlauncher.ui.settings.SettingsScreen
@@ -52,10 +58,18 @@ class MainActivity : ComponentActivity() {
     private val requestHomeRole =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { refreshDefaultHome() }
 
+    /** A widget id allocated while it is being bound and set up; -1 when none. */
+    private var pendingWidgetId = -1
+
+    private val bindWidget = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == RESULT_OK) configureWidget(pendingWidgetId) else cancelWidget()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         holdFirstFrameUntilReady()
+        pendingWidgetId = savedInstanceState?.getInt(KEY_PENDING_WIDGET, -1) ?: -1
 
         setContent {
             val settings by viewModel.settings.collectAsStateWithLifecycle()
@@ -89,7 +103,7 @@ class MainActivity : ComponentActivity() {
                     if (uri != null && app != null) viewModel.setCustomIcon(app, uri)
                     iconTarget = null
                 }
-                val actions = remember(iconPx, style.iconStyle, style.iconPack, tint, iconVersion) {
+                val actions = remember(iconPx, style.iconStyle, style.iconPack, tint, iconVersion, settings.nudges) {
                     AppActions(
                         loadIcon = { app ->
                             viewModel.appRepository.icons.icon(app, iconPx, style.iconStyle, tint, style.iconPack)
@@ -113,6 +127,12 @@ class MainActivity : ComponentActivity() {
                         addToFolder = { app, id -> viewModel.setInFolder(id, app, true) },
                         newFolderWith = { app, name -> viewModel.createFolder(name, app) },
                         removeFromFolder = { app, id -> viewModel.setInFolder(id, app, false) },
+                        isDistracting = if (settings.nudges) {
+                            { app: AppEntry -> app.key in viewModel.settings.value.distracting }
+                        } else {
+                            null
+                        },
+                        setDistracting = viewModel::setDistracting,
                     )
                 }
 
@@ -146,40 +166,56 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                if (showSettings) {
-                    SettingsScreen(
-                        vm = viewModel,
-                        isDefaultHome = isDefaultHome,
-                        onRequestDefaultHome = ::requestDefaultHome,
-                        onClose = { showSettings = false },
-                    )
-                } else {
-                    HomeScreen(
-                        apps = apps,
-                        searchableApps = searchableApps,
-                        folderActions = folderActions,
-                        settings = settings,
-                        info = info,
-                        mode = mode,
-                        query = query,
-                        actions = actions,
-                        onGesture = { gesture -> if (viewModel.runGesture(gesture)) showSettings = true },
-                        backgroundImage = backgroundImage,
-                        showWelcome = !settings.onboarded,
-                        isDefaultHome = isDefaultHome,
-                        onRequestDefaultHome = ::requestDefaultHome,
-                        onDismissWelcome = viewModel::dismissWelcome,
-                        onModeChange = viewModel::setMode,
-                        onQueryChange = viewModel::setQuery,
-                        onOpenSettings = { showSettings = true },
-                        onOpenWeather = viewModel::openWeather,
-                        onOpenEvent = viewModel::openEvent,
-                        onOpenNotification = viewModel::openNotification,
-                        onDismissNotification = viewModel::dismissNotification,
-                        musicControls = musicControls,
-                        onReorderFavorites = viewModel::reorderFavorites,
-                        onQuickAction = viewModel::runQuickAction,
-                    )
+                val nudge by viewModel.nudge.collectAsStateWithLifecycle()
+                val widgetId = settings.widgetId
+                Box {
+                    if (showSettings) {
+                        SettingsScreen(
+                            vm = viewModel,
+                            isDefaultHome = isDefaultHome,
+                            onRequestDefaultHome = ::requestDefaultHome,
+                            onClose = { showSettings = false },
+                            onPickWidget = ::pickWidget,
+                        )
+                    } else {
+                        HomeScreen(
+                            apps = apps,
+                            searchableApps = searchableApps,
+                            folderActions = folderActions,
+                            settings = settings,
+                            info = info,
+                            mode = mode,
+                            query = query,
+                            actions = actions,
+                            onGesture = { gesture -> if (viewModel.runGesture(gesture)) showSettings = true },
+                            backgroundImage = backgroundImage,
+                            showWelcome = !settings.onboarded,
+                            isDefaultHome = isDefaultHome,
+                            onRequestDefaultHome = ::requestDefaultHome,
+                            onDismissWelcome = viewModel::dismissWelcome,
+                            onModeChange = viewModel::setMode,
+                            onQueryChange = viewModel::setQuery,
+                            onOpenSettings = { showSettings = true },
+                            onOpenWeather = viewModel::openWeather,
+                            onOpenEvent = viewModel::openEvent,
+                            onOpenNotification = viewModel::openNotification,
+                            onDismissNotification = viewModel::dismissNotification,
+                            musicControls = musicControls,
+                            onReorderFavorites = viewModel::reorderFavorites,
+                            onQuickAction = viewModel::runQuickAction,
+                            widgetSlot = widgetId?.let { id ->
+                                @Composable { HomeWidget(id, settings.widgetHeight, viewModel.widgets) }
+                            },
+                        )
+                    }
+                    nudge?.let { n ->
+                        NudgeScreen(
+                            nudge = n,
+                            seconds = settings.nudgeSeconds,
+                            onOpen = viewModel::continueNudge,
+                            onBack = viewModel::dismissNudge,
+                        )
+                    }
                 }
             }
         }
@@ -210,6 +246,77 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Widgets only update while the host listens.
+        runCatching { viewModel.widgets.host.startListening() }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        runCatching { viewModel.widgets.host.stopListening() }
+        // Leaving for another app (or the screen going off) closes the pause screen.
+        viewModel.dismissNudge()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(KEY_PENDING_WIDGET, pendingWidgetId)
+    }
+
+    /**
+     * Places a widget: allocate an id, bind it (asking the user once per app when needed), let the
+     * widget's own setup screen run if it has one, then save it as the home widget.
+     */
+    private fun pickWidget(info: AppWidgetProviderInfo) {
+        cancelWidget()
+        val widgets = viewModel.widgets
+        val id = widgets.host.allocateAppWidgetId()
+        pendingWidgetId = id
+        if (widgets.manager.bindAppWidgetIdIfAllowed(id, info.profile, info.provider, null)) {
+            configureWidget(id)
+        } else {
+            bindWidget.launch(
+                Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.profile),
+            )
+        }
+    }
+
+    private fun configureWidget(id: Int) {
+        val widgets = viewModel.widgets
+        val info = widgets.info(id) ?: return cancelWidget()
+        if (widgets.needsConfigure(info)) {
+            val started = runCatching {
+                widgets.host.startAppWidgetConfigureActivityForResult(this, id, 0, REQUEST_CONFIGURE_WIDGET, null)
+            }.isSuccess
+            if (started) return
+        }
+        finishWidget(id)
+    }
+
+    private fun finishWidget(id: Int) {
+        viewModel.setWidget(id)
+        pendingWidgetId = -1
+    }
+
+    private fun cancelWidget() {
+        if (pendingWidgetId != -1) viewModel.widgets.delete(pendingWidgetId)
+        pendingWidgetId = -1
+    }
+
+    // The widget setup screen can only be started through AppWidgetHost, which reports back here.
+    @Deprecated("Needed for AppWidgetHost.startAppWidgetConfigureActivityForResult")
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQUEST_CONFIGURE_WIDGET && pendingWidgetId != -1) {
+            if (resultCode == RESULT_OK) finishWidget(pendingWidgetId) else cancelWidget()
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         refreshDefaultHome()
@@ -233,5 +340,10 @@ class MainActivity : ComponentActivity() {
             // Role dialog unavailable or already declined twice: fall back to the system picker.
             startActivity(Intent(Settings.ACTION_HOME_SETTINGS))
         }
+    }
+
+    private companion object {
+        const val REQUEST_CONFIGURE_WIDGET = 0x0D1D
+        const val KEY_PENDING_WIDGET = "pending_widget"
     }
 }

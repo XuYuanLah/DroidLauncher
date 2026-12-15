@@ -66,6 +66,9 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import com.xuyuanlah.droidlauncher.data.TrackKey
+import com.xuyuanlah.droidlauncher.data.UsageRepository
+import com.xuyuanlah.droidlauncher.data.UsageToday
+import com.xuyuanlah.droidlauncher.data.WidgetRepository
 import com.xuyuanlah.droidlauncher.data.LyricsState
 import com.xuyuanlah.droidlauncher.data.LyricsRepository
 import kotlinx.coroutines.flow.transformLatest
@@ -82,7 +85,12 @@ data class Grants(
     val location: Boolean = false,
     /** The accessibility service for lock and shade gestures is on. */
     val gestures: Boolean = false,
+    /** Usage access, for today's screen time on the pause screen. */
+    val usage: Boolean = false,
 )
+
+/** The pause shown before a distracting app opens. [usage] is null while loading or without Usage access. */
+data class Nudge(val app: AppEntry, val usage: UsageToday? = null, val usageLoaded: Boolean = false)
 
 class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -94,6 +102,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val fontRepository = FontRepository(application)
     private val backgroundRepository = BackgroundRepository(application)
     private val musicRepository = MusicRepository(application)
+    val usageRepository = UsageRepository(application)
+    val widgets = WidgetRepository(application)
 
     /** The saved settings, null until read. Decoding runs off the main thread. */
     private val loadedSettings: StateFlow<HomeSettings?> = settingsRepository.settings
@@ -270,6 +280,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             notifications = NotificationPreviewService.isAccessGranted(app),
             location = weatherRepository.hasLocationPermission(),
             gestures = LockService.isRunning,
+            usage = usageRepository.hasAccess(),
         )
         refreshes.tryEmit(Unit)
     }
@@ -283,10 +294,67 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _query.value = text
     }
 
+    private val _nudge = MutableStateFlow<Nudge?>(null)
+
+    /** The pause screen in front of a distracting app, or null. */
+    val nudge: StateFlow<Nudge?> = _nudge.asStateFlow()
+
+    /** Opens [app], first through the pause screen when it is marked distracting and nudges are on. */
     fun launch(app: AppEntry) {
+        val s = settings.value
+        if (s.nudges && app.key in s.distracting) {
+            _nudge.value = Nudge(app)
+            setMode(ListMode.Favorites)
+            viewModelScope.launch {
+                val usage = usageRepository.today(app.component.packageName)
+                _nudge.value = _nudge.value?.takeIf { it.app.key == app.key }?.copy(usage = usage, usageLoaded = true)
+            }
+            return
+        }
+        launchNow(app)
+    }
+
+    private fun launchNow(app: AppEntry) {
         appRepository.launch(app)
         setMode(ListMode.Favorites)
         viewModelScope.launch { settingsRepository.countLaunch(app.key) }
+    }
+
+    /** "Open anyway" on the pause screen. */
+    fun continueNudge() {
+        val app = _nudge.value?.app ?: return
+        _nudge.value = null
+        runCatching { launchNow(app) }
+    }
+
+    /** "Go back" on the pause screen. */
+    fun dismissNudge() {
+        _nudge.value = null
+    }
+
+    fun setNudges(on: Boolean) {
+        viewModelScope.launch { settingsRepository.setNudges(on) }
+    }
+
+    fun setNudgeSeconds(seconds: Int) {
+        viewModelScope.launch { settingsRepository.setNudgeSeconds(seconds) }
+    }
+
+    fun setDistracting(app: AppEntry, distracting: Boolean) {
+        viewModelScope.launch { settingsRepository.setDistracting(app.key, distracting) }
+    }
+
+    /** Places the widget with [id] in the home slot; the one it replaces is let go. */
+    fun setWidget(id: Int) {
+        viewModelScope.launch { settingsRepository.setWidget(id)?.takeIf { it != id }?.let(widgets::delete) }
+    }
+
+    fun removeWidget() {
+        viewModelScope.launch { settingsRepository.setWidget(null)?.let(widgets::delete) }
+    }
+
+    fun setWidgetHeight(dp: Int) {
+        viewModelScope.launch { settingsRepository.setWidgetHeight(dp) }
     }
 
     fun setNotificationBlocked(packageName: String, blocked: Boolean) {

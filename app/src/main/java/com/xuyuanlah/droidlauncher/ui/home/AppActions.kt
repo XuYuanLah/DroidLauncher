@@ -26,4 +26,7 @@ class AppActions(
     /** Creates a folder named by the user with this app in it. */
     val newFolderWith: (AppEntry, String) -> Unit = { _, _ -> },
     val removeFromFolder: (AppEntry, String) -> Unit = { _, _ -> },
+    /** Null while screen time nudges are off, which hides the menu item. */
+    val isDistracting: ((AppEntry) -> Boolean)? = null,
+    val setDistracting: (AppEntry, Boolean) -> Unit = { _, _ -> },
 )

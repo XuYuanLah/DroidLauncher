@@ -39,6 +39,11 @@ First skeleton:
   line to jump there. Coverage is good for popular songs and patchy for obscure or new ones.
 - Folders: long press an app, Add to folder. Folders sit at the top of the A-Z list, open as a
   popup, and can be added to favorites. Manage them in Settings, Folders.
+- Screen time nudges (off by default, Settings > Screen time nudges): mark apps as distracting
+  (there or by long press). Opening one shows a short pause with a breathing circle and your time
+  in it today (from Usage access), then Go back, or Open once the pause ends (1 to 15 seconds).
+- Widget (Settings > Widget): one optional home screen widget from any installed app, such as a
+  calendar or to-do list, under the favorites. Change its height or remove it there.
 - Hidden apps leave the A-Z list but still come up in search, and open from Settings, Hidden apps.
 - Swipe up opens app search (accent-insensitive, Enter launches the top match); swipe down opens
   the notification shade; double tap locks once the accessibility service is on.
@@ -54,7 +59,8 @@ First skeleton:
   - Colors and theme: light, dark or follow system; text and accent colors; accent from wallpaper.
   - Background: system wallpaper, a picked image (blur, dim), a solid color or a gradient.
   - Favorites and app list: 1 to 9 slots, labels and icons on or off, A-Z or most-used order, hidden apps.
-  - A-Z rail: left or right, letter size, wave effect, haptics, always visible or only while touched.
+  - A-Z rail: left or right, letter size, wave effect, a soft haptic tick and an optional quiet
+    click per letter, always visible or only while touched.
   - App icons: system, monochrome (each app's themed layer in the text color), an installed Nova or
     ADW icon pack, or none; size and shape. Long press an app, Change icon, to use your own picture.
   - Gestures: swipe up, down, left, right and double tap can each search, open the A-Z list, open

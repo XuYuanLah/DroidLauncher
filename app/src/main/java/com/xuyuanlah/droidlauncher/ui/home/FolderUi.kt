@@ -31,6 +31,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import com.xuyuanlah.droidlauncher.data.IconStyle
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,9 +86,11 @@ fun FolderRow(
                 Align.End -> Arrangement.End
             },
         ) {
-            MiniGrid(apps.take(4), actions, iconSize)
-            if (showLabel) {
-                Spacer(Modifier.width(16.dp))
+            // Same rule as app rows: "No icons" shows the folder as its name only.
+            val drawIcon = look.style.iconStyle != IconStyle.None
+            if (drawIcon) MiniGrid(apps.take(4), actions, iconSize)
+            if (showLabel || !drawIcon) {
+                if (drawIcon) Spacer(Modifier.width(16.dp))
                 Text(folder.name, style = look.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
@@ -114,11 +119,25 @@ fun FolderRow(
     }
 }
 
-/** Up to four app icons in a 2 by 2 grid, the size of one icon. */
+/**
+ * Up to four app icons in a 2 by 2 grid, the size of one icon. The icons come from the same style,
+ * pack, tint and custom icons as everywhere else, and the folder tile and each small icon take the
+ * chosen icon shape (a soft rounded tile when icons keep their own outline).
+ */
 @Composable
 private fun MiniGrid(apps: List<AppEntry>, actions: AppActions, size: androidx.compose.ui.unit.Dp) {
-    val cell = size / 2
-    Box(Modifier.size(size)) {
+    val look = LocalLook.current
+    val shape = iconShapeOf(look.style.iconShape)
+    val tileShape = shape ?: RoundedCornerShape(percent = 26)
+    val inset = size * 0.1f
+    val gap = size * 0.04f
+    val cell = (size - inset * 2 - gap) / 2
+    Box(
+        Modifier
+            .size(size)
+            .clip(tileShape)
+            .background(look.text.copy(alpha = 0.14f)),
+    ) {
         apps.forEachIndexed { i, app ->
             val icon by produceState<ImageBitmap?>(null, app.key, actions) { value = actions.loadIcon(app) }
             icon?.let {
@@ -126,8 +145,9 @@ private fun MiniGrid(apps: List<AppEntry>, actions: AppActions, size: androidx.c
                     bitmap = it,
                     contentDescription = null,
                     modifier = Modifier
-                        .padding(start = cell * (i % 2), top = cell * (i / 2))
-                        .size(cell),
+                        .padding(start = inset + (cell + gap) * (i % 2), top = inset + (cell + gap) * (i / 2))
+                        .size(cell)
+                        .then(if (shape != null) Modifier.clip(shape) else Modifier),
                 )
             }
         }

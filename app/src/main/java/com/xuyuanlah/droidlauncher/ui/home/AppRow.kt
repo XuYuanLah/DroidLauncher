@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -70,12 +71,7 @@ fun AppRow(
     val context = LocalContext.current
     // A new AppActions arrives whenever the icon style, size, color or a custom icon changes.
     val icon by produceState<ImageBitmap?>(null, app.key, actions) { value = actions.loadIcon(app) }
-    val shape = when (look.style.iconShape) {
-        IconShape.Original -> null
-        IconShape.Circle -> CircleShape
-        IconShape.Rounded -> RoundedCornerShape(percent = 22)
-        IconShape.Square -> RectangleShape
-    }
+    val shape = iconShapeOf(look.style.iconShape)
     // "No icons" is text only, with no space kept for an icon.
     val drawIcon = showIcon && look.style.iconStyle != IconStyle.None
 
@@ -203,4 +199,12 @@ private fun RenameDialog(app: AppEntry, onSave: (String?) -> Unit, onDismiss: ()
             }
         },
     )
+}
+
+/** The clip for the icon shape setting; null keeps each icon's own outline. Folders use it too. */
+fun iconShapeOf(shape: IconShape): Shape? = when (shape) {
+    IconShape.Original -> null
+    IconShape.Circle -> CircleShape
+    IconShape.Rounded -> RoundedCornerShape(percent = 22)
+    IconShape.Square -> RectangleShape
 }

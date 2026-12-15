@@ -84,6 +84,8 @@ data class Style(
     val clockText: TextSpec = TextSpec(FontIds.SANS, 72, 300),
     val infoText: TextSpec = TextSpec(FontIds.SANS, 16, 400),
     val labelText: TextSpec = TextSpec(FontIds.SANS, 16, 400),
+    /** Song lyrics on the music card and in the full lyrics view. */
+    val lyricsText: TextSpec = TextSpec(FontIds.SANS, 16, 600),
 
     val themeMode: ThemeMode = ThemeMode.Auto,
     /** ARGB; null picks white on dark and near-black on light. */
@@ -201,6 +203,7 @@ object StyleCodec {
         "clock.font" to s.clockText.font, "clock.size" to "${s.clockText.size}", "clock.weight" to "${s.clockText.weight}",
         "info.font" to s.infoText.font, "info.size" to "${s.infoText.size}", "info.weight" to "${s.infoText.weight}",
         "label.font" to s.labelText.font, "label.size" to "${s.labelText.size}", "label.weight" to "${s.labelText.weight}",
+        "lyrics.font" to s.lyricsText.font, "lyrics.size" to "${s.lyricsText.size}", "lyrics.weight" to "${s.lyricsText.weight}",
         "theme" to s.themeMode.name,
         "textColor" to (s.textColor?.let(::hex) ?: ""),
         "accentColor" to (s.accentColor?.let(::hex) ?: ""),
@@ -251,6 +254,7 @@ object StyleCodec {
             clockText = text("clock", d.clockText),
             infoText = text("info", d.infoText),
             labelText = text("label", d.labelText),
+            lyricsText = text("lyrics", d.lyricsText),
             themeMode = enumOr(m["theme"], d.themeMode),
             textColor = color("textColor"),
             accentColor = color("accentColor"),

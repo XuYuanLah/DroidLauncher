@@ -30,6 +30,7 @@ data class Look(
     val clock: TextStyle,
     val info: TextStyle,
     val label: TextStyle,
+    val lyrics: TextStyle,
 )
 
 private val DefaultLook = Look(
@@ -41,6 +42,7 @@ private val DefaultLook = Look(
     clock = TextStyle(fontSize = 72.sp, fontWeight = FontWeight.Light),
     info = TextStyle(fontSize = 16.sp),
     label = TextStyle(fontSize = 16.sp),
+    lyrics = TextStyle(fontSize = 16.sp, fontWeight = FontWeight.SemiBold),
 )
 
 val LocalLook = staticCompositionLocalOf { DefaultLook }
@@ -80,6 +82,7 @@ fun rememberLook(style: Style, fonts: FontRepository, fontsVersion: Int = 0): Lo
             clock = spec(style.clockText),
             info = spec(style.infoText),
             label = spec(style.labelText),
+            lyrics = spec(style.lyricsText),
         )
     }
 }

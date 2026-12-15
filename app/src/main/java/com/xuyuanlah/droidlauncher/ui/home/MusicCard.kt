@@ -240,8 +240,13 @@ private fun Color.luminanceIsLight(): Boolean = (0.2126f * red + 0.7152f * green
 private fun LyricsArea(state: LyricsState, position: Long, text: Color, dim: Color, controls: MusicControls) {
     val look = LocalLook.current
     var full by remember { mutableStateOf(false) }
-    val line = look.info.copy(color = text, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-    val faint = look.info.copy(color = dim.copy(alpha = 0.55f), fontSize = look.info.fontSize * 0.9f, textAlign = TextAlign.Center)
+    val line = look.lyrics.copy(color = text, textAlign = TextAlign.Center)
+    val faint = look.lyrics.copy(
+        color = dim.copy(alpha = 0.55f),
+        fontSize = look.lyrics.fontSize * 0.9f,
+        fontWeight = FontWeight.Normal,
+        textAlign = TextAlign.Center,
+    )
 
     Column(
         Modifier
@@ -304,7 +309,7 @@ private fun FullLyrics(lyrics: Lyrics, position: Long, onSeek: (Long) -> Unit, o
                 SyncedList(lyrics.synced, position, onSeek)
             } else {
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
-                    Text(lyrics.plain ?: "Instrumental")
+                    Text(lyrics.plain ?: "Instrumental", fontFamily = LocalLook.current.lyrics.fontFamily)
                 }
             }
         },
@@ -323,6 +328,7 @@ private fun SyncedList(lines: List<LyricLine>, position: Long, onSeek: (Long) ->
         itemsIndexed(lines) { i, line ->
             Text(
                 line.text.ifBlank { "♪" },
+                fontFamily = LocalLook.current.lyrics.fontFamily,
                 fontWeight = if (i == current) FontWeight.Bold else FontWeight.Normal,
                 color = LocalContentColor.current.copy(alpha = if (i == current) 1f else 0.55f),
                 modifier = Modifier

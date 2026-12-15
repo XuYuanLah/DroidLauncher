@@ -18,6 +18,7 @@ class StyleCodecTest {
     fun roundTrip_keepsEveryField() {
         val style = Style(
             clockText = TextSpec("bundled:lora", 96, 200),
+            lyricsText = TextSpec("file:handwriting.ttf", 20, 500),
             themeMode = ThemeMode.Light,
             textColor = 0xFF112233,
             accentColor = null,

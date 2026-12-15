@@ -13,16 +13,6 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore: DataStore<Preferences> by preferencesDataStore(name = "settings")
 
-/** Every part of the home screen can be switched off; this is the list of them, in default order. */
-enum class HomeElement(val label: String) {
-    Clock("Clock"),
-    Date("Date"),
-    Weather("Weather"),
-    NextEvent("Next event"),
-    Notification("Notification preview"),
-    Favorites("Favorite apps"),
-}
-
 data class HomeSettings(
     val visible: Set<HomeElement> = HomeElement.entries.toSet(),
     val use24Hour: Boolean = true,
@@ -36,6 +26,7 @@ data class HomeSettings(
     val renames: Map<String, String> = emptyMap(),
     /** Keys of apps left out of the A-Z list and search. */
     val hidden: Set<String> = emptySet(),
+    val style: Style = Style(),
 )
 
 /**
@@ -48,6 +39,7 @@ class SettingsRepository(private val context: Context) {
     private val use24HourKey = booleanPreferencesKey("use_24_hour")
     private val favoritesKey = stringPreferencesKey("favorites")
     private val notificationContentKey = booleanPreferencesKey("notification_content")
+    private val styleKey = stringPreferencesKey("style")
     private val renamesKey = stringPreferencesKey("renames")
     private val hiddenKey = stringPreferencesKey("hidden")
     private val weatherFahrenheitKey = booleanPreferencesKey("weather_fahrenheit")
@@ -62,6 +54,7 @@ class SettingsRepository(private val context: Context) {
             favorites = prefs[favoritesKey].splitKeys(),
             renames = AppListLogic.decodeRenames(prefs[renamesKey]),
             hidden = prefs[hiddenKey].splitKeys().toSet(),
+            style = StyleCodec.decode(prefs[styleKey]),
             notificationContent = prefs[notificationContentKey] ?: true,
             weatherFahrenheit = prefs[weatherFahrenheitKey] ?: false,
             weatherCity = prefs[cityNameKey]?.let { name ->
@@ -104,8 +97,15 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun toggleFavorite(key: String) {
         context.dataStore.edit { prefs ->
-            prefs[favoritesKey] = AppListLogic.toggleFavorite(prefs[favoritesKey].splitKeys(), key).joinToString(SEPARATOR)
+            val slots = StyleCodec.decode(prefs[styleKey]).favoriteSlots
+            prefs[favoritesKey] = AppListLogic.toggleFavorite(prefs[favoritesKey].splitKeys(), key, slots)
+                .joinToString(SEPARATOR)
         }
+    }
+
+    /** Applies [change] to the stored look and layout in one atomic edit. */
+    suspend fun updateStyle(change: (Style) -> Style) {
+        context.dataStore.edit { prefs -> prefs[styleKey] = StyleCodec.encode(change(StyleCodec.decode(prefs[styleKey]))) }
     }
 
     suspend fun moveFavorite(key: String, delta: Int) {

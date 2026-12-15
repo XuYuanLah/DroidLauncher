@@ -1,0 +1,11 @@
+package com.xuyuanlah.droidlauncher.data
+
+/** Every part of the home screen can be switched off; this is the list of them, in default order. */
+enum class HomeElement(val label: String) {
+    Clock("Clock"),
+    Date("Date"),
+    Weather("Weather"),
+    NextEvent("Next event"),
+    Notification("Notification preview"),
+    Favorites("Favorite apps"),
+}

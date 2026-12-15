@@ -38,10 +38,10 @@ object AppListLogic {
         return if (sections.isEmpty()) null else sections.lastIndex
     }
 
-    /** Adds or removes [key]; refuses to add past [MAX_FAVORITES]. Order is kept. */
-    fun toggleFavorite(favorites: List<String>, key: String): List<String> = when {
+    /** Adds or removes [key]; refuses to add past [max] slots. Order is kept. */
+    fun toggleFavorite(favorites: List<String>, key: String, max: Int = MAX_FAVORITES): List<String> = when {
         key in favorites -> favorites - key
-        favorites.size >= MAX_FAVORITES -> favorites
+        favorites.size >= max -> favorites
         else -> favorites + key
     }
 

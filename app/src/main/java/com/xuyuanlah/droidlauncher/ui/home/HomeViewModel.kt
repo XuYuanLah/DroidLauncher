@@ -2,6 +2,7 @@ package com.xuyuanlah.droidlauncher.ui.home
 
 import android.app.Application
 import android.app.SearchManager
+import android.graphics.Bitmap
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -9,14 +10,20 @@ import androidx.lifecycle.viewModelScope
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.data.AppListLogic
 import com.xuyuanlah.droidlauncher.data.AppRepository
+import com.xuyuanlah.droidlauncher.data.BackgroundKind
+import com.xuyuanlah.droidlauncher.data.BackgroundRepository
 import com.xuyuanlah.droidlauncher.data.CalendarRepository
 import com.xuyuanlah.droidlauncher.data.City
 import com.xuyuanlah.droidlauncher.data.EventInfo
+import com.xuyuanlah.droidlauncher.data.FontIds
+import com.xuyuanlah.droidlauncher.data.FontRepository
 import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
 import com.xuyuanlah.droidlauncher.data.InfoLines
 import com.xuyuanlah.droidlauncher.data.NotificationInfo
 import com.xuyuanlah.droidlauncher.data.SettingsRepository
+import com.xuyuanlah.droidlauncher.data.Style
+import com.xuyuanlah.droidlauncher.data.TextSpec
 import com.xuyuanlah.droidlauncher.data.WeatherInfo
 import com.xuyuanlah.droidlauncher.data.WeatherLogic
 import com.xuyuanlah.droidlauncher.data.WeatherRepository
@@ -51,6 +58,8 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val settingsRepository = SettingsRepository(application)
     private val calendarRepository = CalendarRepository(application)
     private val weatherRepository = WeatherRepository(application)
+    val fontRepository = FontRepository(application)
+    private val backgroundRepository = BackgroundRepository(application)
 
     val settings: StateFlow<HomeSettings> = settingsRepository.settings
         .stateIn(viewModelScope, SharingStarted.Eagerly, HomeSettings())
@@ -68,6 +77,25 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     /** Hidden apps, for the list in settings where they can be shown again. */
     val hiddenApps: StateFlow<List<AppEntry>> = combine(allApps, settings) { all, s -> all.filter { it.key in s.hidden } }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _fontsVersion = MutableStateFlow(0)
+
+    /** Changes whenever a font is imported or deleted, so text styles rebuild. */
+    val fontsVersion: StateFlow<Int> = _fontsVersion.asStateFlow()
+
+    private val _importedFonts = MutableStateFlow(fontRepository.imported())
+    val importedFonts: StateFlow<List<String>> = _importedFonts.asStateFlow()
+
+    private val backgroundVersion = MutableStateFlow(backgroundRepository.version())
+
+    /** The picked background image, loaded only while it is the chosen background. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val backgroundImage: StateFlow<Bitmap?> = combine(
+        settings.map { it.style.background == BackgroundKind.Image }.distinctUntilChanged(),
+        backgroundVersion,
+    ) { on, version -> on to version }
+        .flatMapLatest { (on, _) -> flow<Bitmap?> { emit(if (on) backgroundRepository.load() else null) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private val _query = MutableStateFlow("")
     val query: StateFlow<String> = _query.asStateFlow()
@@ -200,6 +228,39 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setWeatherFahrenheit(value: Boolean) {
         viewModelScope.launch { settingsRepository.setWeatherFahrenheit(value) }
+    }
+
+    fun updateStyle(change: (Style) -> Style) {
+        viewModelScope.launch { settingsRepository.updateStyle(change) }
+    }
+
+    /** Imports a picked font file and returns its id, or null when the file is not a font. */
+    suspend fun importFont(uri: Uri): String? {
+        val id = fontRepository.import(uri)
+        _importedFonts.value = fontRepository.imported()
+        _fontsVersion.value++
+        return id
+    }
+
+    /** Deletes an imported font; text that used it goes back to the system font. */
+    fun deleteFont(id: String) {
+        fontRepository.delete(id)
+        _importedFonts.value = fontRepository.imported()
+        _fontsVersion.value++
+        updateStyle { s ->
+            fun TextSpec.reset() = if (font == id) copy(font = FontIds.SANS) else this
+            s.copy(clockText = s.clockText.reset(), infoText = s.infoText.reset(), labelText = s.labelText.reset())
+        }
+    }
+
+    /** Stores a picked image and makes it the background. */
+    suspend fun setBackgroundImage(uri: Uri): Boolean {
+        val saved = backgroundRepository.save(uri)
+        if (saved) {
+            backgroundVersion.value = backgroundRepository.version()
+            settingsRepository.updateStyle { it.copy(background = BackgroundKind.Image) }
+        }
+        return saved
     }
 
     fun toggleFavorite(app: AppEntry) {

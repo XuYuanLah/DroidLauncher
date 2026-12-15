@@ -1,13 +1,14 @@
 package com.xuyuanlah.droidlauncher.ui.home
 
 import android.content.Intent
+import android.graphics.Bitmap
 import android.provider.AlarmClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,7 +24,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -55,6 +55,8 @@ import com.xuyuanlah.droidlauncher.data.HomeElement
 import com.xuyuanlah.droidlauncher.data.HomeSettings
 import com.xuyuanlah.droidlauncher.data.InfoLines
 import com.xuyuanlah.droidlauncher.data.NotificationInfo
+import com.xuyuanlah.droidlauncher.data.RailSide
+import com.xuyuanlah.droidlauncher.ui.theme.LocalLook
 
 /** Vertical swipes on the home screen, reported once each gesture passes a short distance. */
 class HomeGestures(val onSwipeUp: () -> Unit, val onSwipeDown: () -> Unit)
@@ -72,6 +74,7 @@ fun HomeScreen(
     query: String,
     actions: AppActions,
     gestures: HomeGestures,
+    backgroundImage: Bitmap?,
     onModeChange: (ListMode) -> Unit,
     onQueryChange: (String) -> Unit,
     onOpenSettings: () -> Unit,
@@ -82,11 +85,15 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val look = LocalLook.current
+    val style = look.style
     val listState = rememberLazyListState()
     var railSelection by remember { mutableStateOf<Char?>(null) }
 
     val byKey = remember(apps) { apps.associateBy { it.key } }
-    val favorites = remember(settings.favorites, byKey) { settings.favorites.mapNotNull { byKey[it] } }
+    val favorites = remember(settings.favorites, byKey, style.favoriteSlots) {
+        settings.favorites.mapNotNull { byKey[it] }.take(style.favoriteSlots)
+    }
     val sections = remember(apps) { apps.map { AppListLogic.sectionOf(it.label) } }
     val results = remember(apps, query) { AppListLogic.search(apps, query) { it.label } }
     val shown = when (mode) {
@@ -94,7 +101,7 @@ fun HomeScreen(
         ListMode.AllApps -> apps
         ListMode.Search -> results
     }
-    val canAddFavorite = settings.favorites.size < AppListLogic.MAX_FAVORITES
+    val canAddFavorite = settings.favorites.size < style.favoriteSlots
 
     BackHandler(enabled = mode != ListMode.Favorites) { onModeChange(ListMode.Favorites) }
     LaunchedEffect(mode) {
@@ -133,94 +140,108 @@ fun HomeScreen(
         }
     }
 
-    Box(
-        modifier = modifier
-            .fillMaxSize()
-            .scrim()
-            // Long press on empty space opens settings, as on most launchers.
-            .combinedClickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = {},
-                onLongClick = onOpenSettings,
-            )
-            .pointerInput(Unit) {
-                detectVerticalDragGestures(
-                    onDragEnd = { overscroll.reset() },
-                    onDragCancel = { overscroll.reset() },
-                ) { change, dragAmount ->
-                    if (currentSwipesActive) {
-                        change.consume()
-                        overscroll.add(dragAmount, currentGestures)
-                    }
-                }
-            }
-            .nestedScroll(nestedSwipe)
-            .windowInsetsPadding(WindowInsets.safeDrawing),
-    ) {
-        Row(Modifier.fillMaxSize()) {
-            Column(
-                Modifier
-                    .weight(1f)
-                    .padding(start = 28.dp, end = 8.dp, top = if (mode == ListMode.Search) 16.dp else 48.dp),
-            ) {
-                if (mode != ListMode.Search) {
-                    InfoHeader(
-                        settings = settings,
-                        info = info,
-                        onClockClick = {
-                            runCatching { context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
-                        },
-                        onWeatherClick = onOpenWeather,
-                        onEventClick = onOpenEvent,
-                        onNotificationClick = onOpenNotification,
-                        onNotificationDismiss = onDismissNotification,
-                    )
-                    Spacer(Modifier.height(32.dp))
-                } else {
-                    SearchField(
-                        query = query,
-                        onQueryChange = onQueryChange,
-                        onGo = { results.firstOrNull()?.let(actions.launch) },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                }
-
-                val showList = mode != ListMode.Favorites || HomeElement.Favorites in settings.visible
-                if (showList) {
-                    if (shown.isEmpty() && mode == ListMode.Favorites) {
-                        Text(
-                            text = "Touch the letters on the right, then long press an app to add it here. " +
-                                "Swipe up to search.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = Color.White.copy(alpha = 0.6f),
-                        )
-                    }
-                    if (shown.isEmpty() && mode == ListMode.Search && query.isNotBlank()) {
-                        Text("No apps match.", style = MaterialTheme.typography.bodyMedium, color = Color.White.copy(alpha = 0.6f))
-                    }
-                    LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f)) {
-                        itemsIndexed(shown, key = { _, app -> app.key }) { index, app ->
-                            AppRow(
-                                app = app,
-                                actions = actions,
-                                isFavorite = app.key in settings.favorites,
-                                canAddFavorite = canAddFavorite,
-                                favoriteIndex = if (mode == ListMode.Favorites) index else null,
-                                favoriteCount = favorites.size,
-                            )
+    Box(modifier.fillMaxSize()) {
+        HomeBackground(backgroundImage)
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                // Long press on empty space opens settings, as on most launchers.
+                .combinedClickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                    onClick = {},
+                    onLongClick = onOpenSettings,
+                )
+                .pointerInput(Unit) {
+                    detectVerticalDragGestures(
+                        onDragEnd = { overscroll.reset() },
+                        onDragCancel = { overscroll.reset() },
+                    ) { change, dragAmount ->
+                        if (currentSwipesActive) {
+                            change.consume()
+                            overscroll.add(dragAmount, currentGestures)
                         }
                     }
                 }
+                .nestedScroll(nestedSwipe)
+                .windowInsetsPadding(WindowInsets.safeDrawing),
+        ) {
+            val top = if (mode == ListMode.Search) 16.dp else maxHeight * (style.verticalPosition / 100f)
+            val rail = @Composable {
+                AzRail(
+                    selected = railSelection ?: if (mode == ListMode.Favorites) FAVORITES_SYMBOL else null,
+                    onSymbol = { symbol ->
+                        railSelection = symbol
+                        onModeChange(if (symbol == FAVORITES_SYMBOL) ListMode.Favorites else ListMode.AllApps)
+                    },
+                    showLetters = style.railAlwaysVisible || mode == ListMode.AllApps,
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                )
             }
-            AzRail(
-                selected = railSelection ?: if (mode == ListMode.Favorites) FAVORITES_SYMBOL else null,
-                onSymbol = { symbol ->
-                    railSelection = symbol
-                    onModeChange(if (symbol == FAVORITES_SYMBOL) ListMode.Favorites else ListMode.AllApps)
-                },
-                modifier = Modifier.padding(end = 4.dp),
-            )
+            Row(Modifier.fillMaxSize()) {
+                if (style.railSide == RailSide.Left) rail()
+                Column(
+                    Modifier
+                        .weight(1f)
+                        .padding(
+                            start = if (style.railSide == RailSide.Left) 12.dp else 28.dp,
+                            end = if (style.railSide == RailSide.Left) 28.dp else 12.dp,
+                            top = top,
+                        ),
+                    horizontalAlignment = style.align.toHorizontal(),
+                ) {
+                    if (mode != ListMode.Search) {
+                        InfoHeader(
+                            settings = settings,
+                            info = info,
+                            onClockClick = {
+                                runCatching { context.startActivity(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
+                            },
+                            onWeatherClick = onOpenWeather,
+                            onEventClick = onOpenEvent,
+                            onNotificationClick = onOpenNotification,
+                            onNotificationDismiss = onDismissNotification,
+                        )
+                        Spacer(Modifier.height(32.dp))
+                    } else {
+                        SearchField(
+                            query = query,
+                            onQueryChange = onQueryChange,
+                            onGo = { results.firstOrNull()?.let(actions.launch) },
+                        )
+                        Spacer(Modifier.height(8.dp))
+                    }
+
+                    val showList = mode != ListMode.Favorites || HomeElement.Favorites in settings.visible
+                    if (showList) {
+                        if (shown.isEmpty() && mode == ListMode.Favorites) {
+                            Text(
+                                text = "Touch the letters on the right, then long press an app to add it here. " +
+                                    "Swipe up to search.",
+                                style = look.info.copy(color = look.dimText, textAlign = style.align.toTextAlign()),
+                            )
+                        }
+                        if (shown.isEmpty() && mode == ListMode.Search && query.isNotBlank()) {
+                            Text("No apps match.", style = look.info.copy(color = look.dimText))
+                        }
+                        LazyColumn(state = listState, modifier = Modifier.fillMaxWidth().weight(1f)) {
+                            itemsIndexed(shown, key = { _, app -> app.key }) { index, app ->
+                                AppRow(
+                                    app = app,
+                                    actions = actions,
+                                    isFavorite = app.key in settings.favorites,
+                                    canAddFavorite = canAddFavorite,
+                                    favoriteIndex = if (mode == ListMode.Favorites) index else null,
+                                    favoriteCount = favorites.size,
+                                    showIcon = mode != ListMode.Favorites || style.favoriteIcons,
+                                    showLabel = mode != ListMode.Favorites || style.favoriteLabels,
+                                )
+                            }
+                        }
+                    }
+                }
+                if (style.railSide == RailSide.Right) rail()
+            }
         }
     }
 }
@@ -249,20 +270,22 @@ private class SwipeTracker(private val thresholdPx: Float) {
 private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGo: () -> Unit) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { focus.requestFocus() }
+    val look = LocalLook.current
     TextField(
         value = query,
         onValueChange = onQueryChange,
-        placeholder = { Text("Search apps") },
+        textStyle = look.label,
+        placeholder = { Text("Search apps", style = look.label.copy(color = look.dimText)) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
         keyboardActions = KeyboardActions(onGo = { onGo() }),
         colors = TextFieldDefaults.colors(
             focusedContainerColor = Color.Transparent,
             unfocusedContainerColor = Color.Transparent,
+            cursorColor = look.accent,
+            focusedIndicatorColor = look.accent,
+            unfocusedIndicatorColor = look.dimText,
         ),
         modifier = Modifier.fillMaxWidth().focusRequester(focus),
     )
 }
-
-/** A light scrim so white text stays readable on bright wallpapers. Becomes a setting with the background options. */
-private fun Modifier.scrim(): Modifier = background(Color.Black.copy(alpha = 0.25f))

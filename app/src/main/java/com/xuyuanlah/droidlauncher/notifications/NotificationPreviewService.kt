@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import com.xuyuanlah.droidlauncher.data.InfoLogic
@@ -100,6 +101,19 @@ class NotificationPreviewService : NotificationListenerService() {
         fun isAccessGranted(context: Context): Boolean =
             context.getSystemService(NotificationManager::class.java)
                 .isNotificationListenerAccessGranted(ComponentName(context, NotificationPreviewService::class.java))
+
+        /** Notification access has no runtime dialog; this opens the system page where the user flips it. */
+        fun openAccessSettings(context: Context) {
+            val component = ComponentName(context, NotificationPreviewService::class.java)
+            val detail = Intent(Settings.ACTION_NOTIFICATION_LISTENER_DETAIL_SETTINGS)
+                .putExtra(Settings.EXTRA_NOTIFICATION_LISTENER_COMPONENT_NAME, component.flattenToString())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            runCatching { context.startActivity(detail) }.onFailure {
+                runCatching {
+                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
+        }
 
         fun dismiss(info: NotificationInfo) {
             runCatching { instance?.cancelNotification(info.key) }

@@ -21,11 +21,24 @@ First skeleton:
 - A–Z rail on the right edge: touching it swaps the favorites for the full app list in place,
   dragging jumps between letters with a haptic tick, and the star returns to favorites.
 - Long press on an app: add or remove favorite, app info, uninstall.
-- Long press on empty space opens settings: show or hide each home element, 12 or 24 hour clock.
+- Long press on an app: favorite, move up or down (favorites), rename, hide, app info, uninstall.
+- Swipe up opens app search (accent-insensitive, Enter launches the top match); swipe down opens
+  the notification shade.
+- Long press on empty space opens settings, one page per section:
+  - Home screen: show, hide and reorder elements; left, center or right; distance from top; row spacing.
+  - Clock and date: 12 or 24 hour, seconds, single line or stacked, date format.
+  - Fonts: 3 system and 9 bundled fonts (SIL OFL, licenses in `assets/font_licenses.txt`), plus
+    your own .ttf or .otf files; separate font, size and weight for clock, info lines and labels.
+  - Colors and theme: light, dark or follow system; text and accent colors; accent from wallpaper.
+  - Background: system wallpaper, a picked image (blur, dim), a solid color or a gradient.
+  - Favorites and app list: 1 to 9 slots, labels and icons on or off, hidden apps.
+  - A-Z rail: left or right, letter size, haptics, always visible or only while touched.
+  - App icons: system, monochrome (tinted to the text color) or none; icon size.
 
 ## Stack
 
-Kotlin, Jetpack Compose (Material 3), Preferences DataStore, Gradle version catalog.
+Kotlin, Jetpack Compose (Material 3), Preferences DataStore, Gradle version catalog. No other libraries:
+weather uses `HttpURLConnection` and `org.json`; the look is stored as `key=value` lines (`StyleCodec`).
 Minimum Android 15 (API 35), target Android 16 (API 36), package `com.xuyuanlah.droidlauncher`.
 
 ## Build

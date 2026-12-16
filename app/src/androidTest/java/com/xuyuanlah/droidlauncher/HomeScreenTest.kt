@@ -311,14 +311,16 @@ class HomeScreenTest {
             DeviceConfigurationOverride(DeviceConfigurationOverride.FontScale(2f)) { harness.Content() }
         }
         rule.waitForIdle()
+        TestSupport.screenshot("large_text_home_all_apps")
         val root = rule.onRoot().getBoundsInRoot()
-        val gear = rule.onNodeWithContentDescription("Settings").assertIsDisplayed().getBoundsInRoot()
+        val gear = rule.onNodeWithContentDescription("Settings").getBoundsInRoot()
         val a = rule.onNodeWithText("A").getBoundsInRoot()
         val b = rule.onNodeWithText("B").getBoundsInRoot()
-        assertTrue("The rail's gear runs off the screen at 200% text", gear.bottom <= root.bottom)
-        assertTrue("Rail letters overlap at 200% text", b.top >= a.bottom - 1.dp)
+        val where = "screen $root, A $a, B $b, gear $gear"
+        assertTrue("The rail's gear runs off the screen at 200% text ($where)", gear.bottom <= root.bottom)
+        assertTrue("Rail letters overlap at 200% text ($where)", b.top >= a.bottom - 1.dp)
+        rule.onNodeWithContentDescription("Settings").assertIsDisplayed()
         rule.onNodeWithText("Calendar").assertIsDisplayed()
-        TestSupport.screenshot("large_text_home_all_apps")
         checkAccessibility()
     }
 

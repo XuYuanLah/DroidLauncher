@@ -98,11 +98,12 @@ object TestSupport {
         val nodes = onAllNodes(hasClickAction()).fetchSemanticsNodes()
         nodes.forEach { node ->
             val config = node.config
-            val text = config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text }
+            val text = config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString { it.text } +
+                config.getOrNull(SemanticsProperties.EditableText)?.text.orEmpty()
             val description = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().joinToString()
             val hidden = config.getOrNull(SemanticsProperties.HideFromAccessibility) != null
             assertTrue(
-                "A clickable element at ${node.boundsInRoot} has no text or description for screen readers",
+                "A clickable element at ${node.boundsInRoot} has no text or description for screen readers: $config",
                 hidden || text.isNotBlank() || description.isNotBlank(),
             )
         }

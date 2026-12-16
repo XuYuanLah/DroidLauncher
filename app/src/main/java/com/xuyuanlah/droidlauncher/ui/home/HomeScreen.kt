@@ -64,6 +64,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -511,6 +513,7 @@ private fun SearchField(query: String, onQueryChange: (String) -> Unit, onGo: ()
             focusedIndicatorColor = Color.Transparent,
             unfocusedIndicatorColor = Color.Transparent,
         ),
-        modifier = Modifier.fillMaxWidth().focusRequester(focus),
+        // The placeholder goes away once typing starts; the field keeps its name for screen readers.
+        modifier = Modifier.fillMaxWidth().focusRequester(focus).semantics { contentDescription = placeholder },
     )
 }

@@ -18,7 +18,7 @@ import androidx.test.services.storage.TestStorage
 import com.google.android.apps.common.testing.accessibility.framework.AccessibilityCheckResult.AccessibilityCheckResultType
 import com.google.android.apps.common.testing.accessibility.framework.checks.TouchTargetSizeCheck
 import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityValidator
-import com.google.android.apps.common.testing.accessibility.framework.integrations.espresso.AccessibilityViewCheckResult
+import com.google.android.apps.common.testing.accessibility.framework.AccessibilityViewCheckResult
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.ui.home.AppActions
 import org.hamcrest.Description

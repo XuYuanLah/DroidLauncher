@@ -147,6 +147,7 @@ fun ThemePreview(style: Style, picture: Bitmap?, vm: HomeViewModel, modifier: Mo
 
     BoxWithConstraints(modifier.clip(shape)) {
         val scale = maxWidth.value / 360f
+        val topGap = maxHeight * 0.06f
         fun TextStyle.scaled(size: Int) = with(density) {
             val px = (size * scale).dp.toSp()
             copy(fontSize = px, lineHeight = px * 1.1f)
@@ -184,7 +185,7 @@ fun ThemePreview(style: Style, picture: Bitmap?, vm: HomeViewModel, modifier: Mo
         }
 
         Column(Modifier.fillMaxSize().padding(horizontal = (28 * scale).dp, vertical = (36 * scale).dp)) {
-            Spacer(Modifier.height(maxHeight * 0.06f))
+            Spacer(Modifier.height(topGap))
             val time = if (style.clockSeconds) "12:45:30" else "12:45"
             Text(
                 if (style.clockStyle == ClockStyle.Stacked) "12\n45" else time,

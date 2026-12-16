@@ -39,7 +39,7 @@ jobs:
 
       # Compile first, so a build error shows here and not after the emulator boots.
       - name: Build the app and the tests
-        run: ./gradlew assembleDebug assembleDebugAndroidTest --console=plain
+        run: scripts/gradle_retry.sh assembleDebug assembleDebugAndroidTest --console=plain
 
       - name: Run UI tests on an emulator
         uses: reactivecircus/android-emulator-runner@v2

@@ -1,6 +1,21 @@
 package com.xuyuanlah.droidlauncher.ui.settings
 
-import androidx.compose.foundation.clickable
+import android.content.ClipData
+import android.content.Intent
+import android.graphics.Bitmap
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.xuyuanlah.droidlauncher.data.ThemeArchive
+import com.xuyuanlah.droidlauncher.data.ThemeFiles
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +59,27 @@ fun ThemesPage(vm: HomeViewModel, settings: HomeSettings) {
     var editingId by rememberSaveable { mutableStateOf<String?>(null) }
     var renaming by remember { mutableStateOf<SavedTheme?>(null) }
     var deleting by remember { mutableStateOf<SavedTheme?>(null) }
+    var exporting by remember { mutableStateOf<SavedTheme?>(null) }
+    var imported by remember { mutableStateOf<ThemeFiles.Imported?>(null) }
+    var status by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+
+    val saveFile = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(ThemeArchive.MIME)) { uri ->
+        val theme = exporting
+        exporting = null
+        if (uri != null && theme != null) {
+            scope.launch { status = if (vm.exportTheme(theme, uri)) "Saved ${theme.name}." else "Could not write that file." }
+        }
+    }
+    val openFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            scope.launch {
+                val result = vm.importTheme(uri)
+                if (result == null) status = "That file isn't a DroidLauncher theme." else imported = result
+            }
+        }
+    }
 
     editingId?.let { id ->
         ThemeEditor(
@@ -55,6 +91,11 @@ fun ThemesPage(vm: HomeViewModel, settings: HomeSettings) {
         return
     }
 
+    SectionTitle("Gallery")
+    Hint("Ready-made looks. Tap one to see it larger, apply it, or copy it into your themes to change it.")
+    ThemeGallery(vm, settings, onCopied = { status = "Copied to your themes as $it." })
+
+    SectionGap()
     Button(onClick = {
         vm.keepActiveThemeIcons()
         editingId = ""
@@ -63,29 +104,95 @@ fun ThemesPage(vm: HomeViewModel, settings: HomeSettings) {
 
     SectionGap()
     SectionTitle("Your themes")
+    OutlinedButton(onClick = { openFile.launch(arrayOf("*/*")) }, modifier = Modifier.fillMaxWidth()) {
+        Text("Import a theme file")
+    }
+    status?.let { Hint(it) }
     if (settings.themes.isEmpty()) Hint("None saved yet.")
     settings.themes.forEach { theme ->
         Column(Modifier.bubble()) {
-            RowTitle(theme.name + if (theme.id == settings.activeTheme) "  ·  In use" else "")
-            val customIcons = remember(theme.id, settings.themes) { vm.themeIconCount(theme) }
-            Subtitle(
-                listOfNotNull(
-                    theme.style.themeMode.label,
-                    theme.style.background.label,
-                    theme.style.iconStyle.label,
-                    customIcons?.takeIf { it > 0 }?.let { if (it == 1) "1 custom icon" else "$it custom icons" },
-                ).joinToString(" · "),
-            )
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                val picture by produceState<Bitmap?>(null, theme.id, theme.style.background) {
+                    value = vm.themePreviewPicture(theme)
+                }
+                ThemePreview(theme.style, picture, vm, Modifier.size(54.dp, 96.dp))
+                Column(Modifier.weight(1f).padding(start = 14.dp)) {
+                    RowTitle(theme.name + if (theme.id == settings.activeTheme) "  ·  In use" else "")
+                    val customIcons = remember(theme.id, settings.themes) { vm.themeIconCount(theme) }
+                    Subtitle(
+                        listOfNotNull(
+                            theme.style.themeMode.label,
+                            theme.style.background.label,
+                            theme.style.iconStyle.label,
+                            customIcons?.takeIf { it > 0 }?.let { if (it == 1) "1 custom icon" else "$it custom icons" },
+                        ).joinToString(" · "),
+                    )
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { vm.applyTheme(theme) }) { Text("Apply") }
                 TextButton(onClick = {
                     vm.applyTheme(theme)
                     editingId = theme.id
                 }) { Text("Edit") }
-                TextButton(onClick = { renaming = theme }) { Text("Rename") }
-                TextButton(onClick = { deleting = theme }) { Text("Delete") }
+                TextButton(onClick = {
+                    scope.launch {
+                        val uri = vm.themeShareUri(theme)
+                        if (uri == null) {
+                            status = "Could not make a file for ${theme.name}."
+                            return@launch
+                        }
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = ThemeArchive.MIME
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            putExtra(Intent.EXTRA_TITLE, ThemeArchive.fileName(theme.name))
+                            clipData = ClipData.newRawUri(theme.name, uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(send, "Share ${theme.name}")) }
+                    }
+                }) { Text("Share") }
+                Spacer(Modifier.weight(1f))
+                ThemeMenu(
+                    onRename = { renaming = theme },
+                    onSaveFile = {
+                        exporting = theme
+                        saveFile.launch(ThemeArchive.fileName(theme.name))
+                    },
+                    onDelete = { deleting = theme },
+                )
             }
         }
+    }
+    Hint(
+        "Shared theme files carry the look, its picture, per-app icons and any imported or Google fonts it uses. " +
+            "Your favorites, layout and gestures are never included.",
+    )
+
+    imported?.let { result ->
+        AlertDialog(
+            onDismissRequest = { imported = null },
+            title = { Text("Added ${result.theme.name}") },
+            text = {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+                    val picture by produceState<Bitmap?>(null, result.theme.id) { value = vm.themePreviewPicture(result.theme) }
+                    ThemePreview(result.theme.style, picture, vm, Modifier.size(150.dp, 266.dp))
+                    Text(
+                        "It's in Your themes now.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(top = 12.dp),
+                    )
+                    result.notes.forEach { Subtitle(it) }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.applyTheme(result.theme)
+                    imported = null
+                }) { Text("Apply now") }
+            },
+            dismissButton = { TextButton(onClick = { imported = null }) { Text("Later") } },
+        )
     }
 
     deleting?.let { theme ->
@@ -100,6 +207,22 @@ fun ThemesPage(vm: HomeViewModel, settings: HomeSettings) {
 
     renaming?.let { theme ->
         NameDialog("Rename theme", theme.name, onSave = { vm.renameTheme(theme, it); renaming = null }, onDismiss = { renaming = null })
+    }
+}
+
+/** The less frequent actions for a saved theme, behind a "more" button. */
+@Composable
+private fun ThemeMenu(onRename: () -> Unit, onSaveFile: () -> Unit, onDelete: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        TextButton(onClick = { expanded = true }, modifier = Modifier.semantics { contentDescription = "More" }) {
+            Text("⋯")
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text("Rename") }, onClick = { expanded = false; onRename() })
+            DropdownMenuItem(text = { Text("Save as a file") }, onClick = { expanded = false; onSaveFile() })
+            DropdownMenuItem(text = { Text("Delete") }, onClick = { expanded = false; onDelete() })
+        }
     }
 }
 

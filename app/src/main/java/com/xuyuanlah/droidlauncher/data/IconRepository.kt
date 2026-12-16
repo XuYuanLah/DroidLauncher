@@ -232,6 +232,9 @@ class IconRepository(private val context: Context) {
 
     private fun themeDir(themeId: String) = File(File(context.filesDir, "themes"), "$themeId-icons")
 
+    /** Where a saved theme keeps its per-app icons; the folder may not exist. Used by theme files. */
+    fun themeIconFolder(themeId: String): File = themeDir(themeId)
+
     /** Keeps a copy of every per-app icon with a saved theme (an empty folder when there are none). */
     suspend fun saveForTheme(themeId: String) = withContext(Dispatchers.IO) {
         val target = themeDir(themeId)

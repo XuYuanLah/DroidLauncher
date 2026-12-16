@@ -71,6 +71,17 @@
             </intent-filter>
         </activity>
 
+        <!-- Shares theme files (Themes > Share) with other apps; read-only, one file at a time. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/file_paths" />
+        </provider>
+
         <!-- Notification preview. Runs only after the user grants Notification access in system settings. -->
         <service
             android:name=".notifications.NotificationPreviewService"

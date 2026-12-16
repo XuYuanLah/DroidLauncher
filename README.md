@@ -51,6 +51,12 @@ First skeleton:
   per-app icons from any installed pack or a photo, clock preset, font, colors, global settings
   like hiding the status bar and dimming), save it with a name, and apply, edit, rename or delete
   saved themes. Clock presets live in `data/ClockPresets.kt`; append one there to add more.
+  - Gallery: ten built-in themes with live previews (apply, or copy into your themes to edit).
+    They live in `data/BuiltInThemes.kt`; append one there to add more.
+  - Theme files: share a saved theme through the share sheet or save it as a `.dltheme` file, and
+    import one with "Import a theme file". The file (a zip, format in `data/ThemeArchive.kt`) holds
+    the look, its picture, per-app icons and any imported or Google fonts it uses; never favorites,
+    layout or gestures.
 - Long press on empty space opens settings, one page per section:
   - Home screen: show, hide and reorder elements; left, center or right; distance from top; row spacing.
   - Clock and date: 12 or 24 hour, seconds, single line or stacked, date format.

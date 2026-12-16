@@ -13,15 +13,16 @@ object BackupCodec {
 
     private val TYPES = setOf('b', 's', 'i', 'l', 'f', 'd')
 
-    fun encode(entries: List<Entry>): String = buildString {
-        appendLine(HEADER)
+    /** [header] lets other files reuse this format with their own first line, as theme files do. */
+    fun encode(entries: List<Entry>, header: String = HEADER): String = buildString {
+        appendLine(header)
         entries.sortedBy { it.key }.forEach { appendLine("${it.type}:${escape(it.key)}=${escape(it.value)}") }
     }
 
-    /** Null when [text] is not a backup made by this app. Unreadable lines are skipped. */
-    fun decode(text: String): List<Entry>? {
+    /** Null when [text] does not start with [header]. Unreadable lines are skipped. */
+    fun decode(text: String, header: String = HEADER): List<Entry>? {
         val lines = text.lines()
-        if (lines.firstOrNull()?.trim() != HEADER) return null
+        if (lines.firstOrNull()?.trim() != header) return null
         return lines.drop(1).mapNotNull { line ->
             if (line.length < 3 || line[1] != ':' || line[0] !in TYPES) return@mapNotNull null
             val eq = line.indexOf('=', startIndex = 2)

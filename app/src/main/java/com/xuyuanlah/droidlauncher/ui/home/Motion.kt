@@ -33,9 +33,15 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 /**
  * Click and long press with a soft press-in instead of a rectangular ripple, which looks out of
  * place over a wallpaper. The row shrinks slightly and dims while held, then springs back.
+ * The labels are what screen readers announce for the two actions ("Double tap to open").
  */
 @Composable
-fun rememberPressClick(onClick: () -> Unit, onLongClick: (() -> Unit)? = null): Modifier {
+fun rememberPressClick(
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+    onClickLabel: String? = null,
+    onLongClickLabel: String? = null,
+): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     val press by animateFloatAsState(
@@ -53,6 +59,8 @@ fun rememberPressClick(onClick: () -> Unit, onLongClick: (() -> Unit)? = null): 
         .combinedClickable(
             interactionSource = source,
             indication = null,
+            onClickLabel = onClickLabel,
+            onLongClickLabel = onLongClickLabel,
             onLongClick = onLongClick,
             onClick = onClick,
         )

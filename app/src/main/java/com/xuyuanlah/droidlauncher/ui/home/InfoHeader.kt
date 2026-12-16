@@ -34,7 +34,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -127,7 +130,7 @@ fun InfoHeader(
                                     Text(
                                         text = "${it.symbol} ${it.temperature}".trim(),
                                         style = info16,
-                                        modifier = rememberPressClick(onWeatherClick)
+                                        modifier = rememberPressClick(onWeatherClick, onClickLabel = "Open weather")
                                             .semantics { contentDescription = "${it.condition}, ${it.temperature}" },
                                     )
                                 }
@@ -149,7 +152,7 @@ fun InfoHeader(
                         style = info16,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = rememberPressClick({ onEventClick(event) }),
+                        modifier = rememberPressClick({ onEventClick(event) }, onClickLabel = "Open in calendar"),
                     )
                 }
 
@@ -195,7 +198,10 @@ private fun Clock(now: LocalDateTime, use24Hour: Boolean, onClick: () -> Unit) {
     val minutes = now.format(DateTimeFormatter.ofPattern("mm"))
     val seconds = if (style.clockSeconds) now.format(DateTimeFormatter.ofPattern("ss")) else null
     val textStyle = look.clock.copy(textAlign = style.align.toTextAlign())
-    val modifier = rememberPressClick(onClick)
+    // Read as one time ("9:41") even when drawn as stacked hours and minutes.
+    val spoken = now.format(DateTimeFormatter.ofPattern(if (use24Hour) "H:mm" else "h:mm a"))
+    val modifier = rememberPressClick(onClick, onClickLabel = "Open alarms")
+        .clearAndSetSemantics { contentDescription = spoken }
     when (style.clockStyle) {
         ClockStyle.Line -> TickText(listOfNotNull(hours, minutes, seconds).joinToString(":"), textStyle, modifier)
         ClockStyle.Stacked -> Column(modifier, horizontalAlignment = style.align.toHorizontal()) {
@@ -301,7 +307,16 @@ private fun NotificationPreview(
                     scope.launch { offset.snapTo(offset.value + dragAmount) }
                 }
             }
-            .then(rememberPressClick(onClick)),
+            .then(rememberPressClick(onClick, onClickLabel = "Open notification"))
+            // Swiping is the only way to dismiss by touch; screen readers get it as an action.
+            .semantics {
+                customActions = listOf(
+                    CustomAccessibilityAction("Dismiss") {
+                        currentOnDismiss()
+                        true
+                    },
+                )
+            },
     ) {
         val small = look.info.copy(fontSize = look.info.fontSize * 0.8f, color = look.dimText, textAlign = textAlign)
         Text("${note.app}  ·  $age", style = small, modifier = Modifier.fillMaxWidth())

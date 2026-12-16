@@ -117,11 +117,11 @@ private fun IconSourceDialog(vm: HomeViewModel, app: AppEntry, onPhoto: () -> Un
         title = { Text(app.label) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                DialogChoice("Choose from photos", onPhoto)
-                packs.forEach { p -> DialogChoice("Choose from ${p.label}") { pack = p } }
+                PickRow("Choose from photos", onClick = onPhoto)
+                packs.forEach { p -> PickRow("Choose from ${p.label}") { pack = p } }
                 if (packs.isEmpty()) Hint("No icon packs installed. Packs made for Nova or ADW launchers work.")
                 if (vm.appRepository.icons.hasCustom(app)) {
-                    DialogChoice("Reset to default") { vm.resetIcon(app); onDone() }
+                    PickRow("Reset to default") { vm.resetIcon(app); onDone() }
                 }
             }
         },
@@ -173,14 +173,5 @@ private fun PackIconGrid(vm: HomeViewModel, pack: IconPack, app: AppEntry, onPic
             }
         },
         confirmButton = { TextButton(onClick = onBack) { Text("Back") } },
-    )
-}
-
-@Composable
-private fun DialogChoice(label: String, onClick: () -> Unit) {
-    Text(
-        label,
-        style = MaterialTheme.typography.bodyLarge,
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 10.dp),
     )
 }

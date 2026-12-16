@@ -19,7 +19,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
 
       - name: Build, unit test and lint
-        run: ./gradlew assembleDebug testDebugUnitTest lintDebug --console=plain
+        run: scripts/gradle_retry.sh assembleDebug testDebugUnitTest lintDebug --console=plain
 
       - name: Upload debug APK
         uses: actions/upload-artifact@v7
@@ -31,7 +31,7 @@ jobs:
       # Release: R8 shrinking and optimization, resource shrinking, baseline profile. Signed with the
       # debug key, so it installs like the debug APK but starts faster and is much smaller.
       - name: Build release APK
-        run: ./gradlew assembleRelease --console=plain
+        run: scripts/gradle_retry.sh assembleRelease --console=plain
 
       - name: APK sizes
         run: |

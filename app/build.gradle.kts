@@ -20,6 +20,16 @@ android {
         targetSdk = 36 // Android 16
         versionCode = 5
         versionName = "0.5.0"
+
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Screenshots from the UI tests are written through the test storage service, and Gradle
+        // copies them to app/build/outputs/connected_android_test_additional_output.
+        testInstrumentationRunnerArguments["useTestStorageService"] = "true"
+    }
+
+    testOptions {
+        // Settled frames in the UI tests: window and transition animations off on the device.
+        animationsDisabled = true
     }
 
     // English only: drops the translations that AndroidX libraries carry for strings this app never shows.
@@ -83,4 +93,16 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.tooling)
 
     testImplementation(libs.junit)
+
+    // UI tests on an emulator (./gradlew connectedDebugAndroidTest; CI runs them in ui-tests.yml).
+    androidTestImplementation(platform(libs.androidx.compose.bom))
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4)
+    androidTestImplementation(libs.androidx.compose.ui.test.junit4.accessibility)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
+    androidTestImplementation(libs.androidx.test.ext.junit)
+    androidTestImplementation(libs.androidx.test.services.storage)
+    androidTestUtil(libs.androidx.test.services)
+    // The empty activity that createComposeRule() hosts content in; debug builds only.
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

@@ -1,16 +1,12 @@
 package com.xuyuanlah.droidlauncher.ui.settings
 
 import android.appwidget.AppWidgetProviderInfo
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,13 +68,7 @@ fun ScreenTimePage(vm: HomeViewModel, settings: HomeSettings) {
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                     all.forEach { app ->
                         val on = app.key in settings.distracting
-                        Row(
-                            Modifier.fillMaxWidth().clickable { vm.setDistracting(app, !on) },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = on, onCheckedChange = { vm.setDistracting(app, it) })
-                            Text(app.label, style = MaterialTheme.typography.bodyLarge)
-                        }
+                        CheckRow(app.label, on) { vm.setDistracting(app, it) }
                     }
                 }
             },
@@ -118,17 +108,10 @@ fun WidgetPage(vm: HomeViewModel, settings: HomeSettings, onPick: (AppWidgetProv
                             SectionTitle(choice.appLabel)
                             lastApp = choice.appLabel
                         }
-                        Text(
-                            choice.label,
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    picking = false
-                                    onPick(choice.info)
-                                }
-                                .padding(vertical = 10.dp),
-                        )
+                        PickRow(choice.label) {
+                            picking = false
+                            onPick(choice.info)
+                        }
                     }
                 }
             },

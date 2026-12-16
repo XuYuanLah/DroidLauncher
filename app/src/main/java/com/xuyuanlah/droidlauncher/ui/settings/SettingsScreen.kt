@@ -15,7 +15,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,7 +23,10 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.ripple
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.Arrangement
@@ -121,7 +124,7 @@ fun SettingsScreen(
                 Text(
                     page?.title ?: "Settings",
                     style = MaterialTheme.typography.headlineMedium,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).semantics { heading() },
                 )
                 FilledTonalButton(onClick = onClose) { Text("Done") }
             }
@@ -162,7 +165,8 @@ private fun PageContent(
             if (!isDefaultHome) {
                 Button(
                     onClick = onRequestDefaultHome,
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    // Grows with large text instead of clipping it.
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp),
                 ) {
                     Text("Set DroidLauncher as the default home app")
                 }
@@ -212,7 +216,7 @@ private fun PageContent(
             Text(
                 "DroidLauncher ${version.orEmpty()}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.5f),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
             )
@@ -245,18 +249,23 @@ private fun RoundButton(glyph: String, description: String, onClick: () -> Unit)
     val scale = rememberSquish(source, depth = 0.12f)
     Box(
         Modifier
-            .size(44.dp)
+            .size(48.dp)
             .graphicsLayer {
                 scaleX = scale
                 scaleY = scale
             }
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.secondaryContainer)
-            .clickable(interactionSource = source, indication = ripple(), onClick = onClick)
+            .clickable(interactionSource = source, indication = ripple(), role = Role.Button, onClick = onClick)
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center,
     ) {
-        Text(glyph, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+        Text(
+            glyph,
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.onSecondaryContainer,
+            modifier = Modifier.clearAndSetSemantics { },
+        )
     }
 }
 
@@ -297,7 +306,7 @@ private fun MenuCard(
                         scaleY = scale
                     }
                     .clip(RoundedCornerShape(22.dp))
-                    .clickable(interactionSource = source, indication = ripple()) { open(entry) }
+                    .clickable(interactionSource = source, indication = ripple(), role = Role.Button) { open(entry) }
                     .padding(horizontal = 10.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -305,7 +314,13 @@ private fun MenuCard(
                     Modifier.size(40.dp).clip(CircleShape).background(tint),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Text(entry.glyph, style = MaterialTheme.typography.titleMedium, color = onTint)
+                    // A picture, not words: screen readers skip it and read the title.
+                    Text(
+                        entry.glyph,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = onTint,
+                        modifier = Modifier.clearAndSetSemantics { },
+                    )
                 }
                 Column(Modifier.weight(1f).padding(start = 14.dp)) {
                     Text(entry.title, style = MaterialTheme.typography.bodyLarge)

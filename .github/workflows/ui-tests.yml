@@ -1,0 +1,84 @@
+name: UI tests
+
+# Compose UI tests for every screen, on an Android emulator: the home screen, search, folders,
+# the pause screen, the settings controls, then a tour of the real app and every settings page,
+# once at normal size and once with the system font at 200%. Each test runs the Accessibility
+# Test Framework (labels, touch targets, contrast) and saves screenshots, uploaded as the
+# "ui-test-screenshots" artifact.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ui-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      # Hardware acceleration for the emulator on GitHub's Linux runners.
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Compile first, so a build error shows here and not after the emulator boots.
+      - name: Build the app and the tests
+        run: scripts/gradle_retry.sh assembleDebug assembleDebugAndroidTest --console=plain
+
+      - name: Run UI tests on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          # Each line runs on its own. A test failure is recorded, not fatal, so the screenshots are
+          # still copied off the device and the report is still written.
+          script: |
+            ./gradlew connectedDebugAndroidTest --console=plain || touch ui-tests-failed
+            adb pull /sdcard/googletest/test_outputfiles app/build/outputs/device-files || true
+
+      - name: Test summary
+        if: always()
+        run: python3 scripts/ui_test_summary.py app/build/outputs/androidTest-results | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-test-screenshots
+          path: |
+            app/build/outputs/connected_android_test_additional_output/
+            app/build/outputs/device-files/
+          if-no-files-found: warn
+
+      - name: Upload test report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ui-test-report
+          path: |
+            app/build/reports/androidTests/
+            app/build/outputs/androidTest-results/
+          if-no-files-found: warn
+
+      - name: Fail if any UI test failed
+        run: test ! -f ui-tests-failed

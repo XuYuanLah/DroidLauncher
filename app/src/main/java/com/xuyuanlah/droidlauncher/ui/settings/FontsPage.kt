@@ -2,7 +2,6 @@ package com.xuyuanlah.droidlauncher.ui.settings
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -174,26 +173,22 @@ private fun FontDialog(
         title = { Text("Font") },
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                Text(
+                PickRow(
                     "Get more from Google Fonts…",
-                    style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { browsing = true }
-                        .padding(vertical = 10.dp),
-                )
+                ) { browsing = true }
                 ids.forEach { id ->
-                    Text(
-                        text = FontIds.displayName(id) + if (id == selected) "  ✓" else "",
-                        fontFamily = remember(id, weight) { family(id, weight, vm.fontRepository) },
-                        fontWeight = FontWeight(weight),
-                        fontSize = 20.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onPick(id) }
-                            .padding(vertical = 10.dp),
-                    )
+                    // Each name is drawn in its own font, as a preview.
+                    val fontFamily = remember(id, weight) { family(id, weight, vm.fontRepository) }
+                    PickRow(
+                        FontIds.displayName(id),
+                        selected = id == selected,
+                        style = MaterialTheme.typography.bodyLarge.copy(
+                            fontFamily = fontFamily,
+                            fontWeight = FontWeight(weight),
+                            fontSize = 20.sp,
+                        ),
+                    ) { onPick(id) }
                 }
             }
         },

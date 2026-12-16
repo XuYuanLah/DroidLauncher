@@ -1,7 +1,6 @@
 package com.xuyuanlah.droidlauncher.ui.home
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,7 +17,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -37,12 +35,17 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.xuyuanlah.droidlauncher.data.AppEntry
 import com.xuyuanlah.droidlauncher.data.Align
 import com.xuyuanlah.droidlauncher.data.Folder
+import com.xuyuanlah.droidlauncher.ui.settings.PickRow
 import com.xuyuanlah.droidlauncher.ui.theme.LocalLook
 
 /** What a folder row can do besides opening. */
@@ -86,9 +89,22 @@ fun FolderRow(
                     rememberPressClick(
                         onClick = { if (reorder?.skipClick(folderKey) != true) open = true },
                         onLongClick = if (reorder == null) ({ menuOpen = true }) else null,
+                        onClickLabel = "Open folder",
+                        onLongClickLabel = "More options",
                     ),
                 )
                 .then(rememberReorderGesture(reorder, folderKey, reorderKeys) { menuOpen = true })
+                .semantics {
+                    if (reorder != null) {
+                        onLongClick("More options") {
+                            menuOpen = true
+                            true
+                        }
+                    }
+                    if (!showLabel) contentDescription = folder.name
+                    stateDescription = if (apps.size == 1) "Folder, 1 app" else "Folder, ${apps.size} apps"
+                }
+                .heightIn(min = 48.dp)
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = when (look.style.align) {
@@ -221,17 +237,9 @@ fun FolderPickDialog(folders: List<Folder>, onPick: (String) -> Unit, onCreate: 
         text = {
             Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
                 folders.forEach { folder ->
-                    Text(
-                        folder.name,
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.fillMaxWidth().clickable { onPick(folder.id) }.padding(vertical = 10.dp),
-                    )
+                    PickRow(folder.name) { onPick(folder.id) }
                 }
-                Text(
-                    "New folder…",
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.fillMaxWidth().clickable { creating = true }.padding(vertical = 10.dp),
-                )
+                PickRow("New folder…") { creating = true }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },

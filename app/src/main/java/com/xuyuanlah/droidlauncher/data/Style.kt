@@ -103,6 +103,8 @@ data class Style(
     val imageBlur: Int = 0,
     /** Dim over the wallpaper or picked image, in percent. */
     val dim: Int = 25,
+    /** Draws the dim as glass (a sheen at the top, deeper at the bottom) instead of a flat veil. See [GlossLogic]. */
+    val glossyDim: Boolean = true,
 
     val align: Align = Align.Start,
     /** Where the content starts, in percent of the screen height from the top. */
@@ -219,6 +221,7 @@ object StyleCodec {
         "backgroundColor2" to hex(s.backgroundColor2),
         "imageBlur" to "${s.imageBlur}",
         "dim" to "${s.dim}",
+        "glossyDim" to "${s.glossyDim}",
         "align" to s.align.name,
         "verticalPosition" to "${s.verticalPosition}",
         "spacing" to "${s.spacing}",
@@ -272,6 +275,7 @@ object StyleCodec {
             backgroundColor2 = color("backgroundColor2") ?: d.backgroundColor2,
             imageBlur = int("imageBlur", d.imageBlur, 0..25),
             dim = int("dim", d.dim, 0..90),
+            glossyDim = bool("glossyDim", d.glossyDim),
             align = enumOr(m["align"], d.align),
             verticalPosition = int("verticalPosition", d.verticalPosition, 0..60),
             spacing = int("spacing", d.spacing, 0..32),

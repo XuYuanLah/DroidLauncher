@@ -292,6 +292,7 @@ private fun ThemeEditor(vm: HomeViewModel, settings: HomeSettings, existing: Sav
                 subtitle = "Swipe down from the top edge to see it for a moment.",
             ) { v -> vm.updateStyle { it.copy(hideStatusBar = v) } }
             SliderRow("Dim wallpaper", style.dim, 0..90, step = 5, suffix = "%") { v -> vm.updateStyle { it.copy(dim = v) } }
+            GlossyDimRow(vm, style)
         }
         "Save" -> {
             OutlinedTextField(

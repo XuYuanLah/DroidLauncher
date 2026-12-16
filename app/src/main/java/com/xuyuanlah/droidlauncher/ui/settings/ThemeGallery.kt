@@ -56,6 +56,7 @@ import com.xuyuanlah.droidlauncher.data.HomeSettings
 import com.xuyuanlah.droidlauncher.data.IconShape
 import com.xuyuanlah.droidlauncher.data.IconStyle
 import com.xuyuanlah.droidlauncher.data.Style
+import com.xuyuanlah.droidlauncher.ui.home.DimVeil
 import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
 import com.xuyuanlah.droidlauncher.ui.theme.rememberLook
 import kotlinx.coroutines.launch
@@ -181,7 +182,7 @@ fun ThemePreview(style: Style, picture: Bitmap?, vm: HomeViewModel, modifier: Mo
             )
         }
         if (style.background == BackgroundKind.Wallpaper || style.background == BackgroundKind.Image) {
-            Box(Modifier.fillMaxSize().background((if (look.dark) Color.Black else Color.White).copy(alpha = style.dim / 100f)))
+            DimVeil(style, look.dark, Modifier.fillMaxSize())
         }
 
         Column(Modifier.fillMaxSize().padding(horizontal = (28 * scale).dp, vertical = (36 * scale).dp)) {

@@ -48,14 +48,15 @@ class StartOnFavoritesTest {
         assertEquals(ListMode.AllApps, vm().mode.value)
     }
 
+    /**
+     * What the system does when Home is pressed with the launcher already running: the home
+     * intent goes to the existing activity's onNewIntent. Starting the intent from the test can
+     * open a second copy of the activity instead, so it is delivered directly.
+     */
     private fun pressHome() {
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        context.startActivity(
-            Intent(Intent.ACTION_MAIN)
-                .addCategory(Intent.CATEGORY_HOME)
-                .setPackage(context.packageName)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-        )
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        instrumentation.runOnMainSync { instrumentation.callActivityOnNewIntent(rule.activity, home) }
     }
 
     private fun waitForFavorites() {

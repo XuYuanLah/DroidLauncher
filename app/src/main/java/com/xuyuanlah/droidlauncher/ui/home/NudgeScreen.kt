@@ -10,7 +10,7 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +36,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.xuyuanlah.droidlauncher.data.UsageLogic
@@ -73,8 +77,10 @@ fun NudgeScreen(nudge: Nudge, seconds: Int, onOpen: () -> Unit, onBack: () -> Un
         Modifier
             .fillMaxSize()
             .background(veil)
-            // Swallows taps so nothing behind the pause reacts.
-            .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
+            // Swallows taps so nothing behind the pause reacts, without making the whole page a button.
+            .pointerInput(Unit) { detectTapGestures { } }
+            // Screen readers announce the pause when it appears.
+            .semantics { paneTitle = "Pause before opening ${nudge.app.label}" }
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .padding(32.dp),
         contentAlignment = Alignment.Center,
@@ -121,7 +127,7 @@ fun NudgeScreen(nudge: Nudge, seconds: Int, onOpen: () -> Unit, onBack: () -> Un
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(28.dp))
                     .background(look.accent)
-                    .clickable(onClick = onBack)
+                    .clickable(role = Role.Button, onClick = onBack)
                     .padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {

@@ -4,7 +4,6 @@ import android.Manifest
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -197,6 +195,7 @@ fun ColorsPage(vm: HomeViewModel, settings: HomeSettings) {
         vm.updateStyle { it.copy(wallpaperColors = v) }
     }
     Hint("Auto text is white on dark and near-black on light. A chosen accent wins over the wallpaper's.")
+    ContrastNote(style)
 }
 
 @Composable
@@ -227,10 +226,12 @@ fun BackgroundPage(vm: HomeViewModel, settings: HomeSettings) {
         }
         BackgroundKind.Wallpaper ->
             SliderRow("Dim", style.dim, 0..90, step = 5, suffix = "%") { v -> vm.updateStyle { it.copy(dim = v) } }
-        BackgroundKind.Solid ->
+        BackgroundKind.Solid -> {
             ColorRow("Color", style.backgroundColor, allowAuto = false) { c ->
                 c?.let { vm.updateStyle { s -> s.copy(backgroundColor = it) } }
             }
+            ContrastNote(style)
+        }
         BackgroundKind.Gradient -> {
             ColorRow("Top color", style.backgroundColor, allowAuto = false) { c ->
                 c?.let { vm.updateStyle { s -> s.copy(backgroundColor = it) } }
@@ -238,6 +239,7 @@ fun BackgroundPage(vm: HomeViewModel, settings: HomeSettings) {
             ColorRow("Bottom color", style.backgroundColor2, allowAuto = false) { c ->
                 c?.let { vm.updateStyle { s -> s.copy(backgroundColor2 = it) } }
             }
+            ContrastNote(style)
         }
     }
 }
@@ -274,14 +276,7 @@ fun AppsPage(vm: HomeViewModel, settings: HomeSettings) {
     }
     hiddenApps.forEach { app ->
         Row(Modifier.bubble(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                app.label,
-                style = MaterialTheme.typography.bodyLarge,
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { vm.launch(app) }
-                    .padding(vertical = 10.dp),
-            )
+            PickRow(app.label, Modifier.weight(1f)) { vm.launch(app) }
             TextButton(onClick = { vm.setHidden(app, false) }) { Text("Unhide") }
         }
     }
@@ -389,13 +384,7 @@ fun FoldersPage(vm: HomeViewModel, settings: HomeSettings) {
                 Column(Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState())) {
                     all.forEach { app ->
                         val inside = app.key in members
-                        Row(
-                            Modifier.fillMaxWidth().clickable { vm.setInFolder(id, app, !inside) },
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Checkbox(checked = inside, onCheckedChange = { vm.setInFolder(id, app, it) })
-                            Text(app.label, style = MaterialTheme.typography.bodyLarge)
-                        }
+                        CheckRow(app.label, inside) { vm.setInFolder(id, app, it) }
                     }
                 }
             },
@@ -443,18 +432,11 @@ private fun CityPicker(city: City?, onSetCity: (City?) -> Unit, onSearch: suspen
         if (found.isEmpty()) Hint("No places found, or no connection.")
         Column {
             found.forEach { place ->
-                Text(
-                    place.name,
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            onSetCity(place)
-                            results = null
-                            query = ""
-                        }
-                        .padding(vertical = 10.dp, horizontal = 8.dp),
-                )
+                PickRow(place.name, Modifier.padding(horizontal = 8.dp)) {
+                    onSetCity(place)
+                    results = null
+                    query = ""
+                }
             }
         }
     }

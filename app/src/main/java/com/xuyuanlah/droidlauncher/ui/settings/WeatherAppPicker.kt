@@ -1,14 +1,10 @@
 package com.xuyuanlah.droidlauncher.ui.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,12 +39,12 @@ fun WeatherAppRow(vm: HomeViewModel, settings: HomeSettings) {
             title = { Text("Open which app?") },
             text = {
                 Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    PickRow("Automatic" + if (chosen == null) "  ✓" else "") {
+                    PickRow("Automatic", selected = chosen == null) {
                         vm.updateStyle { it.copy(weatherApp = null) }
                         choosing = false
                     }
                     apps.forEach { app ->
-                        PickRow(app.label + if (app.key == chosen) "  ✓" else "") {
+                        PickRow(app.label, selected = app.key == chosen) {
                             vm.updateStyle { it.copy(weatherApp = app.key) }
                             choosing = false
                         }
@@ -58,16 +54,4 @@ fun WeatherAppRow(vm: HomeViewModel, settings: HomeSettings) {
             confirmButton = { TextButton(onClick = { choosing = false }) { Text("Cancel") } },
         )
     }
-}
-
-@Composable
-private fun PickRow(label: String, onClick: () -> Unit) {
-    Text(
-        label,
-        style = MaterialTheme.typography.bodyLarge,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
-    )
 }

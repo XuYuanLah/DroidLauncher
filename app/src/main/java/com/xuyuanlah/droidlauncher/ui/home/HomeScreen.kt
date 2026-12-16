@@ -4,9 +4,8 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.provider.AlarmClock
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -51,7 +50,9 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.Velocity
@@ -190,6 +191,8 @@ fun HomeScreen(
     val thresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
     val currentOnGesture by rememberUpdatedState(onGesture)
     val currentSwipesActive by rememberUpdatedState(swipesActive)
+    val currentOnOpenSettings by rememberUpdatedState(onOpenSettings)
+    val haptics = LocalHapticFeedback.current
     val overscroll = remember { SwipeTracker(thresholdPx) }
     // Drags the favorites list could not use (it is short) arrive here, so a swipe over the list works too.
     val nestedSwipe = remember(overscroll) {
@@ -213,14 +216,18 @@ fun HomeScreen(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                // Long press on empty space opens settings, as on most launchers.
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                    onDoubleClick = { if (swipesActive) onGesture(Gesture.DoubleTap) },
-                    onLongClick = onOpenSettings,
-                )
+                // Long press on empty space opens settings, as on most launchers. A plain gesture
+                // detector, not a clickable: a clickable this size would fold the whole screen into one
+                // button for screen readers, which reach settings through the rail's gear instead.
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = { if (currentSwipesActive) currentOnGesture(Gesture.DoubleTap) },
+                        onLongPress = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            currentOnOpenSettings()
+                        },
+                    )
+                }
                 .pointerInput(Unit) {
                     detectDragGestures(
                         onDragEnd = { overscroll.reset() },

@@ -1,6 +1,5 @@
 package com.xuyuanlah.droidlauncher.ui.settings
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -101,10 +99,10 @@ private fun ActionDialog(
                 Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
                     if (!choosingApp) {
                         GestureActions.BUILT_IN.forEach { (action, label) ->
-                            DialogRow(label, selected = action == current) { onPick(action) }
+                            PickRow(label, selected = action == current) { onPick(action) }
                         }
                         val chosenApp = GestureActions.appKey(current)?.let { key -> apps.firstOrNull { it.key == key } }
-                        DialogRow(chosenApp?.let { "Open ${it.label}" } ?: "Open an app…", selected = chosenApp != null) {
+                        PickRow(chosenApp?.let { "Open ${it.label}" } ?: "Open an app…", selected = chosenApp != null) {
                             choosingApp = true
                         }
                     } else {
@@ -113,7 +111,7 @@ private fun ActionDialog(
                         }
                         if (shown.isEmpty()) Hint("No apps match.")
                         shown.forEach { app ->
-                            DialogRow(app.label, selected = GestureActions.app(app.key) == current) {
+                            PickRow(app.label, selected = GestureActions.app(app.key) == current) {
                                 onPick(GestureActions.app(app.key))
                             }
                         }
@@ -126,17 +124,5 @@ private fun ActionDialog(
                 Text(if (choosingApp) "Back" else "Cancel")
             }
         },
-    )
-}
-
-@Composable
-private fun DialogRow(label: String, selected: Boolean = false, onClick: () -> Unit) {
-    Text(
-        label + if (selected) "  ✓" else "",
-        style = MaterialTheme.typography.bodyLarge,
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(vertical = 10.dp),
     )
 }

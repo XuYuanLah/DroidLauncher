@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -52,8 +54,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -128,11 +137,16 @@ fun MusicCard(track: MusicInfo, lyrics: LyricsState, controls: MusicControls, mo
                         bitmap = art,
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        modifier = Modifier.size(56.dp).clip(ART_SHAPE).clickable(onClick = controls.onOpen),
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(ART_SHAPE)
+                            .clickable(onClick = controls.onOpen)
+                            // The title next to it opens the player too; one stop for screen readers.
+                            .semantics { hideFromAccessibility() },
                     )
                     Spacer(Modifier.width(12.dp))
                 }
-                Column(Modifier.weight(1f).clickable(onClick = controls.onOpen)) {
+                Column(Modifier.weight(1f).clickable(onClickLabel = "Open the player", onClick = controls.onOpen)) {
                     Text(track.title, style = title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     val sub = listOf(track.artist, track.album).filter { it.isNotBlank() }.joinToString("  ·  ")
                     if (sub.isNotEmpty()) Text(sub, style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -146,7 +160,12 @@ fun MusicCard(track: MusicInfo, lyrics: LyricsState, controls: MusicControls, mo
                 } else {
                     null
                 }
-                ProgressBar(fraction = position.toFloat() / track.durationMs, color = text, onSeek = seek)
+                ProgressBar(
+                    fraction = position.toFloat() / track.durationMs,
+                    color = text,
+                    onSeek = seek,
+                    spoken = "${LyricsLogic.clock(position)} of ${LyricsLogic.clock(track.durationMs)}",
+                )
                 Row(Modifier.fillMaxWidth().padding(top = 4.dp)) {
                     Text(LyricsLogic.clock(position), style = small.copy(fontSize = small.fontSize * 0.85f))
                     Spacer(Modifier.weight(1f))
@@ -175,13 +194,25 @@ fun MusicCard(track: MusicInfo, lyrics: LyricsState, controls: MusicControls, mo
 
 /** Thin rounded bar; tapping it seeks when the player allows. */
 @Composable
-private fun ProgressBar(fraction: Float, color: Color, onSeek: ((Float) -> Unit)?) {
+private fun ProgressBar(fraction: Float, color: Color, onSeek: ((Float) -> Unit)?, spoken: String) {
     val shown by animateFloatAsState(fraction.coerceIn(0f, 1f), label = "progress")
     val currentSeek by rememberUpdatedState(onSeek)
     Box(
         Modifier
             .fillMaxWidth()
             .height(16.dp)
+            // A slider for screen readers: reads "1:02 of 3:45" and, when the player allows, moves by swipes.
+            .semantics {
+                contentDescription = "Song position"
+                stateDescription = spoken
+                progressBarRangeInfo = ProgressBarRangeInfo(fraction.coerceIn(0f, 1f), 0f..1f)
+                if (onSeek != null) {
+                    setProgress { f ->
+                        onSeek(f.coerceIn(0f, 1f))
+                        true
+                    }
+                }
+            }
             .then(
                 if (onSeek != null) {
                     Modifier.pointerInput(Unit) {
@@ -200,15 +231,18 @@ private fun ProgressBar(fraction: Float, color: Color, onSeek: ((Float) -> Unit)
 
 @Composable
 private fun TransportButton(symbol: String, label: String, style: TextStyle, onClick: () -> Unit) {
-    Text(
-        text = symbol,
-        style = style,
-        modifier = Modifier
+    Box(
+        Modifier
+            .minimumInteractiveComponentSize()
             .clip(CircleShape)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
-            .semantics { contentDescription = label },
-    )
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = label }
+            .padding(horizontal = 10.dp, vertical = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        // The glyph is drawn only; the label is read.
+        Text(text = symbol, style = style, modifier = Modifier.clearAndSetSemantics { })
+    }
 }
 
 /** Round play or pause button, filled in the card's text color. */
@@ -219,16 +253,17 @@ private fun PlayButton(playing: Boolean, fill: Color, onClick: () -> Unit) {
     val glyphColor = if (fill.luminanceIsLight()) Color.Black else Color.White
     Box(
         Modifier
-            .size(46.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .background(fill)
-            .clickable(onClick = onClick)
+            .clickable(role = Role.Button, onClick = onClick)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = if (playing) "⏸︎" else "▶︎",
             style = look.info.copy(color = glyphColor, fontSize = look.info.fontSize * 1.25f),
+            modifier = Modifier.clearAndSetSemantics { },
         )
     }
 }
@@ -253,7 +288,7 @@ private fun LyricsArea(state: LyricsState, position: Long, text: Color, dim: Col
             .fillMaxWidth()
             .padding(top = 10.dp)
             .clip(RoundedCornerShape(12.dp))
-            .clickable(enabled = state is LyricsState.Ready) { full = true }
+            .clickable(enabled = state is LyricsState.Ready, onClickLabel = "Show all lyrics") { full = true }
             .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
@@ -333,7 +368,9 @@ private fun SyncedList(lines: List<LyricLine>, position: Long, onSeek: (Long) ->
                 color = LocalContentColor.current.copy(alpha = if (i == current) 1f else 0.55f),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onSeek(line.timeMs) }
+                    .clickable(onClickLabel = "Play from this line") { onSeek(line.timeMs) }
+                    .heightIn(min = 48.dp)
+                    .wrapContentHeight(Alignment.CenterVertically)
                     .padding(vertical = 6.dp),
             )
         }

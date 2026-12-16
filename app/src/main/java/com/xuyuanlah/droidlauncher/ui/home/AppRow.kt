@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,6 +33,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.xuyuanlah.droidlauncher.data.Align
@@ -92,9 +96,23 @@ fun AppRow(
                         },
                         // While reorderable, the hold is the drag gesture's; a hold without moving opens the menu.
                         onLongClick = if (reorder == null) ({ menuOpen = true }) else null,
+                        onClickLabel = "Open",
+                        onLongClickLabel = "More options",
                     ),
                 )
                 .then(rememberReorderGesture(reorder, app.key, reorderKeys) { menuOpen = true })
+                .semantics {
+                    // Screen readers can't drag, so the menu (with Move up and Move down) stays one action away.
+                    if (reorder != null) {
+                        onLongClick("More options") {
+                            menuOpen = true
+                            true
+                        }
+                    }
+                    // Icon-only favorites still have a name to read.
+                    if (!showLabel) contentDescription = app.label
+                }
+                .heightIn(min = 48.dp)
                 .padding(vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = when (look.style.align) {
@@ -108,7 +126,8 @@ fun AppRow(
                 if (bitmap != null) {
                     Image(
                         bitmap = bitmap,
-                        contentDescription = if (showLabel) null else app.label,
+                        // The row carries the name.
+                        contentDescription = null,
                         modifier = Modifier.size(iconSize).then(if (shape != null) Modifier.clip(shape) else Modifier),
                     )
                 } else {

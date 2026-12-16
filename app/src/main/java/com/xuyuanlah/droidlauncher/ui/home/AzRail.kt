@@ -2,6 +2,7 @@ package com.xuyuanlah.droidlauncher.ui.home
 
 import android.media.AudioManager
 import android.view.HapticFeedbackConstants
+import android.view.accessibility.AccessibilityManager
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -36,9 +38,16 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -49,6 +58,7 @@ import com.xuyuanlah.droidlauncher.data.AppListLogic
 import com.xuyuanlah.droidlauncher.data.RailSide
 import com.xuyuanlah.droidlauncher.data.RailWaveLogic
 import com.xuyuanlah.droidlauncher.ui.theme.LocalLook
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 const val FAVORITES_SYMBOL = '★'
@@ -61,6 +71,18 @@ private val WAVE_SHIFT = 34.dp
 private val BUBBLE_SIZE = 56.dp
 private val BUBBLE_GAP = 14.dp
 private val RAIL_PADDING = 8.dp
+
+/**
+ * The letters follow the system font size up to this much larger, no further: at the biggest
+ * sizes 28 letters would no longer fit the height of the screen.
+ */
+private const val MAX_RAIL_FONT_SCALE = 1.3f
+
+/**
+ * Letters not under the finger are softened to this alpha. 0.65 keeps small letters at WCAG AA
+ * (4.5:1) on the default light and dark backgrounds; 0.55 fell under it on light ones.
+ */
+private const val RAIL_LETTER_ALPHA = 0.65f
 
 /** Quiet click per letter; this AudioManager call plays even when system touch sounds are off. */
 private const val RAIL_CLICK_VOLUME = 0.2f
@@ -88,7 +110,11 @@ fun AzRail(
     val style = look.style
     val density = LocalDensity.current
     var touching by remember { mutableStateOf(false) }
-    val lettersAlpha by animateFloatAsState(if (showLetters || touching) 1f else 0f, label = "rail")
+    // With a screen reader on, the letters always show and each one is a button it can press.
+    val screenReader = rememberScreenReaderOn()
+    val lettersShown = showLetters || screenReader
+    val lettersAlpha by animateFloatAsState(if (lettersShown || touching) 1f else 0f, label = "rail")
+    val railScale = min(density.fontScale, MAX_RAIL_FONT_SCALE) / density.fontScale
     // Springs up under the finger and settles back with a little bounce on release.
     val wave by animateFloatAsState(
         targetValue = if (touching && style.railWave) 1f else 0f,
@@ -123,7 +149,8 @@ fun AzRail(
             .width(railWidth)
             // Swelled letters and the bubble reach over the list, so draw the rail above it.
             .zIndex(1f)
-            .semantics { contentDescription = "A to Z index, settings at the bottom" }
+            // The letters below are the screen reader's way in; the drag is for fingers.
+            .semantics { isTraversalGroup = true }
             .pointerInput(symbols) {
                 awaitEachGesture {
                     fun pick(y: Float) {
@@ -169,10 +196,20 @@ fun AzRail(
                 Text(
                     // U+FE0E keeps the gear a monochrome text glyph instead of a color emoji.
                     text = if (symbol == SETTINGS_SYMBOL) "$symbol︎" else symbol.toString(),
-                    fontSize = style.railLetterSize.sp,
+                    fontSize = (style.railLetterSize * railScale).sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                    color = if (isSelected) look.accent else look.text.copy(alpha = 0.55f),
+                    color = if (isSelected) look.accent else look.text.copy(alpha = RAIL_LETTER_ALPHA),
                     modifier = Modifier
+                        .semantics {
+                            if (!lettersShown) hideFromAccessibility()
+                            role = Role.Button
+                            symbolDescription(symbol)?.let { contentDescription = it }
+                            selected = isSelected
+                            onClick {
+                                if (symbol == SETTINGS_SYMBOL) currentOnSettings() else currentOnSymbol(symbol)
+                                true
+                            }
+                        }
                         .onPlaced { c -> centers[i] = padPx + c.positionInParent().y + c.size.height / 2f }
                         .graphicsLayer {
                             val k = wave
@@ -210,11 +247,33 @@ fun AzRail(
             ) {
                 Text(
                     text = if (current == SETTINGS_SYMBOL) "$current︎" else current.toString(),
-                    fontSize = 26.sp,
+                    fontSize = (26 * railScale).sp,
                     fontWeight = FontWeight.SemiBold,
                     color = bubbleText,
                 )
             }
         }
     }
+}
+
+/** What a screen reader says for a rail symbol; null reads the letter itself. */
+fun symbolDescription(symbol: Char): String? = when (symbol) {
+    FAVORITES_SYMBOL -> "Favorites"
+    SETTINGS_SYMBOL -> "Settings"
+    '#' -> "Numbers and symbols"
+    else -> null
+}
+
+/** True while TalkBack (or another touch exploration service) is on; follows changes live. */
+@Composable
+fun rememberScreenReaderOn(): Boolean {
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+    var on by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { on = it }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return on
 }

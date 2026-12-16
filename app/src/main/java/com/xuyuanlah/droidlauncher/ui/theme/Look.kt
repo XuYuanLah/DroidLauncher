@@ -13,6 +13,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.xuyuanlah.droidlauncher.data.ContrastLogic
 import com.xuyuanlah.droidlauncher.data.FontIds
 import com.xuyuanlah.droidlauncher.data.FontRepository
 import com.xuyuanlah.droidlauncher.data.Style
@@ -58,14 +59,14 @@ fun rememberLook(style: Style, fonts: FontRepository, fontsVersion: Int = 0): Lo
         ThemeMode.Light -> false
     }
     return remember(style, dark, fontsVersion) {
-        val text = style.textColor?.let { Color(it) } ?: if (dark) Color.White else Color(0xFF15181B)
+        val text = style.textColor?.let { Color(it) } ?: if (dark) Color.White else Color(ContrastLogic.LIGHT_THEME_TEXT)
         val accent = style.accentColor?.let { Color(it) }
             ?: if (style.wallpaperColors) {
                 (if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)).primary
             } else if (dark) {
-                Color(0xFFB8C7D9)
+                Color(ContrastLogic.DARK_ACCENT)
             } else {
-                Color(0xFF2F5B85)
+                Color(ContrastLogic.LIGHT_ACCENT)
             }
         fun spec(spec: TextSpec) = TextStyle(
             fontFamily = family(spec.font, spec.weight, fonts),
@@ -77,7 +78,8 @@ fun rememberLook(style: Style, fonts: FontRepository, fontsVersion: Int = 0): Lo
             style = style,
             dark = dark,
             text = text,
-            dimText = text.copy(alpha = 0.72f),
+            // ContrastLogic checks this alpha against the backgrounds in its unit tests.
+            dimText = text.copy(alpha = ContrastLogic.DIM_ALPHA),
             accent = accent,
             clock = spec(style.clockText),
             info = spec(style.infoText),

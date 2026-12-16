@@ -1,6 +1,7 @@
 package com.xuyuanlah.droidlauncher.ui.home
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,6 +25,12 @@ fun QuickActionRow(action: QuickAction, onRun: (QuickAction) -> Unit, modifier: 
         is QuickAction.Timer -> "Timer" to " ${QuickActionLogic.formatDuration(action.seconds)}"
         is QuickAction.WebSearch -> "Search the web" to " for “${action.query}”"
     }
+    val clickLabel = when (action) {
+        is QuickAction.Calc -> "Copy the result"
+        is QuickAction.Call -> "Call"
+        is QuickAction.Timer -> "Start the timer"
+        is QuickAction.WebSearch -> "Search"
+    }
     Text(
         text = buildAnnotatedString {
             withStyle(SpanStyle(color = look.accent)) { append(verb) }
@@ -34,7 +41,8 @@ fun QuickActionRow(action: QuickAction, onRun: (QuickAction) -> Unit, modifier: 
         overflow = TextOverflow.Ellipsis,
         modifier = modifier
             .fillMaxWidth()
-            .then(rememberPressClick(onClick = { onRun(action) }, onLongClick = null))
+            .then(rememberPressClick(onClick = { onRun(action) }, onLongClick = null, onClickLabel = clickLabel))
+            .heightIn(min = 48.dp)
             .padding(vertical = 10.dp),
     )
 }

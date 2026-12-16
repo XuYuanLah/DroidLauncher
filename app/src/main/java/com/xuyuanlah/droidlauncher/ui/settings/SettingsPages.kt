@@ -158,7 +158,7 @@ fun WeatherPage(vm: HomeViewModel, settings: HomeSettings) {
     SwitchRow("Fahrenheit (°F)", settings.weatherFahrenheit, onChange = vm::setWeatherFahrenheit)
     CityPicker(settings.weatherCity, vm::setWeatherCity, vm::searchCity)
     WeatherAppRow(vm, settings)
-    Hint("Weather comes from Open-Meteo, the launcher's only network request. Location is rounded to about 1 km.")
+    Hint("Weather comes from Open-Meteo. Location is rounded to about 1 km before it is sent.")
 }
 
 @Composable

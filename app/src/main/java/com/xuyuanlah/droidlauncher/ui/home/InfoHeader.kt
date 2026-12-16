@@ -1,7 +1,20 @@
 package com.xuyuanlah.droidlauncher.ui.home
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.foundation.clickable
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -109,21 +121,23 @@ fun InfoHeader(
                     if (dateText != null || weather != null) {
                         Row {
                             dateText?.let { Text(it, style = info16) }
-                            if (dateText != null && weather != null) Text("  ·  ", style = info16)
-                            weather?.let {
-                                Text(
-                                    text = "${it.symbol} ${it.temperature}".trim(),
-                                    style = info16,
-                                    modifier = Modifier
-                                        .clickable(onClickLabel = "Open weather", role = Role.Button, onClick = onWeatherClick)
-                                        .semantics { contentDescription = "${it.condition}, ${it.temperature}" },
-                                )
+                            // The forecast arrives a moment after the date; it fades in beside it instead of popping.
+                            Presence(weather, enter = fadeIn(tween(400)) + expandHorizontally(), exit = fadeOut() + shrinkHorizontally()) {
+                                Row {
+                                    if (dateText != null) Text("  ·  ", style = info16)
+                                    Text(
+                                        text = "${it.symbol} ${it.temperature}".trim(),
+                                        style = info16,
+                                        modifier = rememberPressClick(onWeatherClick, onClickLabel = "Open weather")
+                                            .semantics { contentDescription = "${it.condition}, ${it.temperature}" },
+                                    )
+                                }
                             }
                         }
                     }
                 }
 
-                HomeElement.NextEvent -> info.nextEvent?.takeIf { HomeElement.NextEvent in visible }?.let { event ->
+                HomeElement.NextEvent -> Presence(info.nextEvent?.takeIf { HomeElement.NextEvent in visible }) { event ->
                     val nowMillis = remember(now) { System.currentTimeMillis() }
                     val time = if (event.begin <= nowMillis) {
                         "now"
@@ -136,11 +150,11 @@ fun InfoHeader(
                         style = info16,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.clickable(onClickLabel = "Open in calendar") { onEventClick(event) },
+                        modifier = rememberPressClick({ onEventClick(event) }, onClickLabel = "Open in calendar"),
                     )
                 }
 
-                HomeElement.Notification -> info.notification?.takeIf { HomeElement.Notification in visible }?.let { note ->
+                HomeElement.Notification -> Presence(info.notification?.takeIf { HomeElement.Notification in visible }) { note ->
                     val nowMillis = remember(now) { System.currentTimeMillis() }
                     NotificationPreview(
                         note = note,
@@ -152,7 +166,7 @@ fun InfoHeader(
                     )
                 }
 
-                HomeElement.Music -> info.music?.takeIf { HomeElement.Music in visible }?.let { track ->
+                HomeElement.Music -> Presence(info.music?.takeIf { HomeElement.Music in visible }) { track ->
                     MusicCard(track, info.lyrics, musicControls, Modifier.padding(top = 4.dp))
                 }
 
@@ -182,23 +196,51 @@ private fun Clock(now: LocalDateTime, use24Hour: Boolean, onClick: () -> Unit) {
     val textStyle = look.clock.copy(textAlign = style.align.toTextAlign())
     // Read as one time ("9:41") even when drawn as stacked hours and minutes.
     val spoken = now.format(DateTimeFormatter.ofPattern(if (use24Hour) "H:mm" else "h:mm a"))
-    val modifier = Modifier
-        .clickable(onClickLabel = "Open alarms", onClick = onClick)
+    val modifier = rememberPressClick(onClick, onClickLabel = "Open alarms")
         .clearAndSetSemantics { contentDescription = spoken }
     when (style.clockStyle) {
-        ClockStyle.Line -> Text(
-            text = listOfNotNull(hours, minutes, seconds).joinToString(":"),
-            style = textStyle,
-            modifier = modifier,
-        )
+        ClockStyle.Line -> TickText(listOfNotNull(hours, minutes, seconds).joinToString(":"), textStyle, modifier)
         ClockStyle.Stacked -> Column(modifier, horizontalAlignment = style.align.toHorizontal()) {
             val tight = textStyle.copy(lineHeight = textStyle.fontSize * 0.95f)
-            Text(hours, style = tight)
-            Text(minutes, style = tight)
+            TickText(hours, tight)
+            TickText(minutes, tight)
             seconds?.let { Text(it, style = look.info.copy(color = look.dimText)) }
         }
     }
 }
+
+/** Clock digits that cross-fade when they change, instead of jumping. */
+@Composable
+private fun TickText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    AnimatedContent(
+        targetState = text,
+        transitionSpec = {
+            (fadeIn(tween(260, delayMillis = 80)) togetherWith fadeOut(tween(120))) using SizeTransform(clip = false)
+        },
+        modifier = modifier,
+        label = "clock",
+    ) { value -> Text(value, style = style) }
+}
+
+/**
+ * Shows [content] while [value] is present, growing and fading in when it arrives and out when it
+ * goes (a notification, an event, music starting). What was shown last stays drawn while it leaves.
+ */
+@Composable
+private fun <T : Any> Presence(
+    value: T?,
+    enter: EnterTransition = fadeIn(tween(350)) + expandVertically(tween(350)),
+    exit: ExitTransition = fadeOut(tween(250)) + shrinkVertically(tween(300)),
+    content: @Composable (T) -> Unit,
+) {
+    val kept = remember { Kept(value) }
+    if (value != null) kept.value = value
+    AnimatedVisibility(visible = value != null, enter = enter, exit = exit) {
+        kept.value?.let { content(it) }
+    }
+}
+
+private class Kept<T>(var value: T?)
 
 fun Align.toHorizontal(): Alignment.Horizontal = when (this) {
     Align.Start -> Alignment.Start
@@ -261,7 +303,7 @@ private fun NotificationPreview(
                     scope.launch { offset.snapTo(offset.value + dragAmount) }
                 }
             }
-            .clickable(onClickLabel = "Open notification", onClick = onClick)
+            .then(rememberPressClick(onClick, onClickLabel = "Open notification"))
             // Swiping is the only way to dismiss by touch; screen readers get it as an action.
             .semantics {
                 customActions = listOf(

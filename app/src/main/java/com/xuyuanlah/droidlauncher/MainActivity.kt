@@ -24,7 +24,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
@@ -41,7 +40,6 @@ import com.xuyuanlah.droidlauncher.ui.home.HomeScreen
 import com.xuyuanlah.droidlauncher.ui.home.HomeViewModel
 import com.xuyuanlah.droidlauncher.ui.home.HomeWidget
 import com.xuyuanlah.droidlauncher.ui.home.NudgeScreen
-import com.xuyuanlah.droidlauncher.ui.home.ListMode
 import com.xuyuanlah.droidlauncher.ui.home.MusicControls
 import com.xuyuanlah.droidlauncher.ui.settings.SettingsScreen
 import com.xuyuanlah.droidlauncher.ui.settings.WidgetSheets
@@ -97,7 +95,7 @@ class MainActivity : ComponentActivity() {
                 val mode by viewModel.mode.collectAsStateWithLifecycle()
                 val query by viewModel.query.collectAsStateWithLifecycle()
                 val backgroundImage by viewModel.backgroundImage.collectAsStateWithLifecycle()
-                var showSettings by rememberSaveable { mutableStateOf(false) }
+                val showSettings by viewModel.settingsOpen.collectAsStateWithLifecycle()
                 val iconVersion by viewModel.iconVersion.collectAsStateWithLifecycle()
                 val style = settings.style
                 val iconPx = with(LocalDensity.current) { style.iconSize.dp.roundToPx() }
@@ -175,7 +173,7 @@ class MainActivity : ComponentActivity() {
                 val widgetId = settings.widgetId
                 // Custom widgets: arranging happens on the home screen, so starting it closes settings.
                 val arranging by viewModel.arrangingWidgets.collectAsStateWithLifecycle()
-                LaunchedEffect(arranging) { if (arranging) showSettings = false }
+                LaunchedEffect(arranging) { if (arranging && viewModel.settingsOpen.value) viewModel.setSettingsOpen(false) }
                 val widgetData = rememberWidgetData(viewModel, settings)
                 val boardActions = remember {
                     WidgetBoardActions(
@@ -192,7 +190,7 @@ class MainActivity : ComponentActivity() {
                             vm = viewModel,
                             isDefaultHome = isDefaultHome,
                             onRequestDefaultHome = ::requestDefaultHome,
-                            onClose = { showSettings = false },
+                            onClose = { viewModel.setSettingsOpen(false) },
                             onPickWidget = ::pickWidget,
                         )
                     } else {
@@ -205,7 +203,7 @@ class MainActivity : ComponentActivity() {
                             mode = mode,
                             query = query,
                             actions = actions,
-                            onGesture = { gesture -> if (viewModel.runGesture(gesture)) showSettings = true },
+                            onGesture = { gesture -> if (viewModel.runGesture(gesture)) viewModel.setSettingsOpen(true) },
                             backgroundImage = backgroundImage,
                             showWelcome = !settings.onboarded,
                             isDefaultHome = isDefaultHome,
@@ -213,7 +211,7 @@ class MainActivity : ComponentActivity() {
                             onDismissWelcome = viewModel::dismissWelcome,
                             onModeChange = viewModel::setMode,
                             onQueryChange = viewModel::setQuery,
-                            onOpenSettings = { showSettings = true },
+                            onOpenSettings = { viewModel.setSettingsOpen(true) },
                             onOpenWeather = viewModel::openWeather,
                             onOpenEvent = viewModel::openEvent,
                             onOpenNotification = viewModel::openNotification,
@@ -278,8 +276,10 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         runCatching { viewModel.widgets.host.stopListening() }
-        // Leaving for another app (or the screen going off) closes the pause screen.
+        // Leaving for another app (or the screen going off) closes the pause screen, and the
+        // launcher opens on the favorites next time rather than the A-Z list or search.
         viewModel.dismissNudge()
+        if (!isChangingConfigurations) viewModel.backToFavorites()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -346,10 +346,10 @@ class MainActivity : ComponentActivity() {
         viewModel.refresh()
     }
 
-    /** Pressing Home while already on the home screen returns to the favorites. */
+    /** Pressing Home always lands on the favorites, closing settings, search and the A-Z list. */
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.setMode(ListMode.Favorites)
+        if (intent.hasCategory(Intent.CATEGORY_HOME)) viewModel.goHome()
     }
 
     private fun refreshDefaultHome() {

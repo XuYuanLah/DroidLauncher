@@ -3,6 +3,8 @@ package com.xuyuanlah.droidlauncher.ui.home
 import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -37,7 +39,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -46,20 +47,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.progressBarRangeInfo
@@ -67,11 +70,11 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.xuyuanlah.droidlauncher.data.ContrastLogic
 import com.xuyuanlah.droidlauncher.data.LyricLine
 import com.xuyuanlah.droidlauncher.data.Lyrics
 import com.xuyuanlah.droidlauncher.data.LyricsLogic
@@ -79,6 +82,7 @@ import com.xuyuanlah.droidlauncher.data.LyricsState
 import com.xuyuanlah.droidlauncher.data.MusicInfo
 import com.xuyuanlah.droidlauncher.ui.theme.LocalLook
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val CARD_SHAPE = RoundedCornerShape(22.dp)
 private val ART_SHAPE = RoundedCornerShape(12.dp)
@@ -187,14 +191,14 @@ fun MusicCard(track: MusicInfo, lyrics: LyricsState, controls: MusicControls, mo
 
             Row(
                 Modifier.fillMaxWidth().padding(top = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally),
+                horizontalArrangement = Arrangement.spacedBy(24.dp, Alignment.CenterHorizontally),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                val glyph = look.info.copy(color = text, fontSize = look.info.fontSize * 1.35f)
-                // U+FE0E asks for text glyphs so the buttons match the font instead of color emoji.
-                TransportButton("⏮︎", "Previous", glyph, controls.onPrevious)
-                PlayButton(track.playing, fill = text, controls.onPlayPause)
-                TransportButton("⏭︎", "Next", glyph, controls.onNext)
+                // Over cover art the play button is white like the text; otherwise it takes the theme accent.
+                val fill = if (onArt) Color.White else look.accent
+                SkipButton(forward = false, label = "Previous", color = text, onClick = controls.onPrevious)
+                PlayButton(track.playing, fill = fill, controls.onPlayPause)
+                SkipButton(forward = true, label = "Next", color = text, onClick = controls.onNext)
             }
 
             if (style.musicLyrics) {
@@ -241,31 +245,43 @@ private fun ProgressBar(fraction: Float, color: Color, onSeek: ((Float) -> Unit)
     }
 }
 
+/** Previous or next: a soft vector icon that nudges the way it points when tapped. */
 @Composable
-private fun TransportButton(symbol: String, label: String, style: TextStyle, onClick: () -> Unit) {
+private fun SkipButton(forward: Boolean, label: String, color: Color, onClick: () -> Unit) {
+    val nudge = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
     Box(
-        Modifier
-            .minimumInteractiveComponentSize()
-            .clip(CircleShape)
-            .clickable(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+        rememberPressClick({
+            onClick()
+            scope.launch {
+                nudge.animateTo(1f, tween(90, easing = FastOutSlowInEasing))
+                nudge.animateTo(0f, tween(220, easing = FastOutSlowInEasing))
+            }
+        })
+            .size(48.dp)
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+            },
         contentAlignment = Alignment.Center,
     ) {
-        // The glyph is drawn only; the label is read.
-        Text(text = symbol, style = style, modifier = Modifier.clearAndSetSemantics { })
+        SkipIcon(forward = forward, color = color, nudge = nudge.value, modifier = Modifier.size(26.dp))
     }
 }
 
-/** Round play or pause button, filled in the card's text color. */
+/** Round play or pause button, filled with [fill]; the icon morphs between play and pause. */
 @Composable
 private fun PlayButton(playing: Boolean, fill: Color, onClick: () -> Unit) {
-    val look = LocalLook.current
     val label = if (playing) "Pause" else "Play"
-    val glyphColor = if (fill.luminanceIsLight()) Color.Black else Color.White
+    // Black or white, whichever stands out more on the fill (WCAG contrast).
+    val iconColor = remember(fill) {
+        val argb = fill.toArgb().toLong() and 0xFFFFFFFFL
+        if (ContrastLogic.ratio(0xFF000000L, argb) >= ContrastLogic.ratio(0xFFFFFFFFL, argb)) Color.Black else Color.White
+    }
     Box(
         rememberPressClick(onClick)
-            .size(48.dp)
+            .size(56.dp)
+            .shadow(6.dp, CircleShape, ambientColor = fill, spotColor = fill)
             .clip(CircleShape)
             .background(fill)
             .semantics {
@@ -274,18 +290,9 @@ private fun PlayButton(playing: Boolean, fill: Color, onClick: () -> Unit) {
             },
         contentAlignment = Alignment.Center,
     ) {
-        Crossfade(playing, animationSpec = tween(180), label = "play") { isPlaying ->
-            Text(
-                text = if (isPlaying) "⏸︎" else "▶︎",
-                style = look.info.copy(color = glyphColor, fontSize = look.info.fontSize * 1.25f),
-                // The glyph is drawn only; the label is read.
-                modifier = Modifier.clearAndSetSemantics { },
-            )
-        }
+        PlayPauseIcon(playing = playing, color = iconColor, modifier = Modifier.size(28.dp))
     }
 }
-
-private fun Color.luminanceIsLight(): Boolean = (0.2126f * red + 0.7152f * green + 0.0722f * blue) > 0.5f
 
 /** Three lines of synced lyrics around the current one; tap for the full lyrics. */
 @Composable

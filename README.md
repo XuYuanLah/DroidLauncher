@@ -42,8 +42,13 @@ First skeleton:
 - Screen time nudges (off by default, Settings > Screen time nudges): mark apps as distracting
   (there or by long press). Opening one shows a short pause with a breathing circle and your time
   in it today (from Usage access), then Go back, or Open once the pause ends (1 to 15 seconds).
-- Widget (Settings > Widget): one optional home screen widget from any installed app, such as a
+- App widget (Settings > App widget): one optional home screen widget from any installed app, such as a
   calendar or to-do list, under the favorites. Change its height or remove it there.
+- Custom widgets (Settings > Custom widgets): design your own clock (digital, stacked, analog),
+  weather, battery (ring, bar, number), calendar (today, agenda, month) and note widgets: font,
+  text size, alignment, color, card or outline background, corners. They sit on a 4-column grid
+  where Custom widgets is in Home screen > Order. Long press one on the home screen to arrange:
+  drag to move, pull the corner dot to resize (others slide out of the way), tap to design.
 - Hidden apps leave the A-Z list but still come up in search, and open from Settings, Hidden apps.
 - Swipe up opens app search (accent-insensitive, Enter launches the top match); swipe down opens
   the notification shade; double tap locks once the accessibility service is on.

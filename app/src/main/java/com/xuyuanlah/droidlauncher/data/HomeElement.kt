@@ -8,5 +8,7 @@ enum class HomeElement(val label: String, val onByDefault: Boolean = true) {
     NextEvent("Next event"),
     Notification("Notification preview"),
     Music("Music controls", onByDefault = false),
+    /** The widgets designed in Settings > Custom widgets; draws nothing until there are some. */
+    Widgets("Custom widgets"),
     Favorites("Favorite apps"),
 }

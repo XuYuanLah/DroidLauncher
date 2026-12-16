@@ -23,7 +23,7 @@ class StyleCodecTest {
             textColor = 0xFF112233,
             accentColor = null,
             align = Align.Center,
-            order = listOf(HomeElement.NextEvent, HomeElement.Clock, HomeElement.Music, HomeElement.Notification, HomeElement.Date),
+            order = listOf(HomeElement.NextEvent, HomeElement.Widgets, HomeElement.Clock, HomeElement.Music, HomeElement.Notification, HomeElement.Date),
             iconPack = "org.example.pack",
             favoriteSlots = 5,
         )
@@ -44,7 +44,7 @@ class StyleCodecTest {
     @Test
     fun decodeOrder_appendsMissing() {
         assertEquals(
-            listOf(HomeElement.Notification, HomeElement.Clock, HomeElement.Date, HomeElement.NextEvent, HomeElement.Music),
+            listOf(HomeElement.Notification, HomeElement.Clock, HomeElement.Date, HomeElement.NextEvent, HomeElement.Music, HomeElement.Widgets),
             StyleCodec.decodeOrder("Notification,Bogus,Clock,Clock"),
         )
         assertEquals(ORDERABLE_ELEMENTS, StyleCodec.decodeOrder(""))
@@ -62,7 +62,7 @@ class StyleCodecTest {
     fun moveElement_movesOnePlace() {
         val moved = moveElement(ORDERABLE_ELEMENTS, HomeElement.NextEvent, -1)
         assertEquals(
-            listOf(HomeElement.Clock, HomeElement.NextEvent, HomeElement.Date, HomeElement.Notification, HomeElement.Music),
+            listOf(HomeElement.Clock, HomeElement.NextEvent, HomeElement.Date, HomeElement.Notification, HomeElement.Music, HomeElement.Widgets),
             moved,
         )
     }

@@ -51,6 +51,8 @@ data class HomeSettings(
     val widgetId: Int? = null,
     /** Widget height in dp. */
     val widgetHeight: Int = DEFAULT_WIDGET_HEIGHT,
+    /** The widgets designed in the launcher, with their places on the widget grid. */
+    val customWidgets: List<CustomWidget> = emptyList(),
 ) {
     companion object {
         const val DEFAULT_NUDGE_SECONDS = 5
@@ -88,6 +90,7 @@ class SettingsRepository(private val context: Context) {
     private val nudgeSecondsKey = intPreferencesKey("nudge_seconds")
     private val widgetIdKey = intPreferencesKey("widget_id")
     private val widgetHeightKey = intPreferencesKey("widget_height")
+    private val customWidgetsKey = stringPreferencesKey("custom_widgets")
 
     val settings: Flow<HomeSettings> = context.dataStore.data.map { prefs ->
         HomeSettings(
@@ -109,6 +112,7 @@ class SettingsRepository(private val context: Context) {
             nudgeSeconds = (prefs[nudgeSecondsKey] ?: HomeSettings.DEFAULT_NUDGE_SECONDS).coerceIn(HomeSettings.NUDGE_SECONDS),
             widgetId = prefs[widgetIdKey],
             widgetHeight = (prefs[widgetHeightKey] ?: HomeSettings.DEFAULT_WIDGET_HEIGHT).coerceIn(HomeSettings.WIDGET_HEIGHTS),
+            customWidgets = CustomWidgetLogic.decode(prefs[customWidgetsKey]),
             weatherFahrenheit = prefs[weatherFahrenheitKey] ?: false,
             weatherCity = prefs[cityNameKey]?.let { name ->
                 val lat = prefs[cityLatKey]
@@ -149,6 +153,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setWidgetHeight(dp: Int) {
         context.dataStore.edit { it[widgetHeightKey] = dp.coerceIn(HomeSettings.WIDGET_HEIGHTS) }
+    }
+
+    /** Applies [change] to the custom widgets in one edit. */
+    suspend fun updateCustomWidgets(change: (List<CustomWidget>) -> List<CustomWidget>) {
+        context.dataStore.edit { prefs ->
+            prefs[customWidgetsKey] = CustomWidgetLogic.encode(change(CustomWidgetLogic.decode(prefs[customWidgetsKey])))
+        }
     }
 
     suspend fun setUse24Hour(value: Boolean) {

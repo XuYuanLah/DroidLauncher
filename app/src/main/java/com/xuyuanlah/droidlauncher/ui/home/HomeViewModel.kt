@@ -71,6 +71,11 @@ import com.xuyuanlah.droidlauncher.data.TrackKey
 import com.xuyuanlah.droidlauncher.data.UsageRepository
 import com.xuyuanlah.droidlauncher.data.UsageToday
 import com.xuyuanlah.droidlauncher.data.WidgetRepository
+import com.xuyuanlah.droidlauncher.data.BatteryInfo
+import com.xuyuanlah.droidlauncher.data.BatteryRepository
+import com.xuyuanlah.droidlauncher.data.CustomWidget
+import com.xuyuanlah.droidlauncher.data.CustomWidgetLogic
+import com.xuyuanlah.droidlauncher.data.WidgetKind
 import com.xuyuanlah.droidlauncher.data.LyricsState
 import com.xuyuanlah.droidlauncher.data.LyricsRepository
 import kotlinx.coroutines.flow.transformLatest
@@ -91,6 +96,13 @@ data class Grants(
     val usage: Boolean = false,
 )
 
+/** The custom widget dialog showing: choosing a kind to add, or designing one widget. */
+sealed interface WidgetSheet {
+    data object Add : WidgetSheet
+
+    data class Design(val id: String) : WidgetSheet
+}
+
 /** The pause shown before a distracting app opens. [usage] is null while loading or without Usage access. */
 data class Nudge(val app: AppEntry, val usage: UsageToday? = null, val usageLoaded: Boolean = false)
 
@@ -107,6 +119,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     private val musicRepository = MusicRepository(application)
     val usageRepository = UsageRepository(application)
     val widgets = WidgetRepository(application)
+    private val batteryRepository = BatteryRepository(application)
 
     /** The saved settings, null until read. Decoding runs off the main thread. */
     private val loadedSettings: StateFlow<HomeSettings?> = settingsRepository.settings
@@ -200,7 +213,10 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     private val weather = settings
-        .map { s -> WeatherQuery(s.weatherCity, s.weatherFahrenheit).takeIf { HomeElement.Weather in s.visible } }
+        .map { s ->
+            WeatherQuery(s.weatherCity, s.weatherFahrenheit)
+                .takeIf { HomeElement.Weather in s.visible || WidgetKind.Weather in shownWidgetKinds(s) }
+        }
         .distinctUntilChanged()
         .flatMapLatest { query ->
             if (query == null) {
@@ -228,6 +244,24 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
             delay(periodMs)
         }
     }
+
+    /** Custom widget kinds on the home screen now; each one's data is read only while it is shown. */
+    private fun shownWidgetKinds(s: HomeSettings): Set<WidgetKind> =
+        if (HomeElement.Widgets in s.visible) s.customWidgets.mapTo(mutableSetOf()) { it.kind } else emptySet()
+
+    private val widgetKinds = settings.map { shownWidgetKinds(it) }.distinctUntilChanged()
+
+    /** Battery level for the battery widget; null while there is none. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val battery: StateFlow<BatteryInfo?> = widgetKinds.map { WidgetKind.Battery in it }.distinctUntilChanged()
+        .flatMapLatest { on -> if (on) batteryRepository.battery() else flowOf<BatteryInfo?>(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** The rest of today's events for calendar widgets; empty while there is none. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val agenda: StateFlow<List<EventInfo>> = widgetKinds.map { WidgetKind.Calendar in it }.distinctUntilChanged()
+        .flatMapLatest { on -> if (on) calendarRepository.agenda(refreshes) else flowOf<List<EventInfo>>(emptyList()) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Sessions are read only while the music line is on and Notification access is granted. */
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -358,6 +392,81 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
 
     fun setWidgetHeight(dp: Int) {
         viewModelScope.launch { settingsRepository.setWidgetHeight(dp) }
+    }
+
+    private val _widgetSheet = MutableStateFlow<WidgetSheet?>(null)
+
+    /** The custom widget dialog to show over home or settings, if any. */
+    val widgetSheet: StateFlow<WidgetSheet?> = _widgetSheet.asStateFlow()
+
+    private val _arrangingWidgets = MutableStateFlow(false)
+
+    /** True while the home screen's custom widgets can be dragged and resized. */
+    val arrangingWidgets: StateFlow<Boolean> = _arrangingWidgets.asStateFlow()
+
+    fun showWidgetSheet(sheet: WidgetSheet?) {
+        _widgetSheet.value = sheet
+    }
+
+    fun setArrangingWidgets(on: Boolean) {
+        _arrangingWidgets.value = on
+    }
+
+    /** Adds a [kind] widget in the first free spot, makes sure the widgets show, and opens it for design. */
+    fun addCustomWidget(kind: WidgetKind) {
+        val id = "w" + System.currentTimeMillis().toString(36) + (0..999).random()
+        viewModelScope.launch {
+            settingsRepository.updateCustomWidgets { CustomWidgetLogic.add(it, CustomWidget(id, kind)) }
+            settingsRepository.setVisible(HomeElement.Widgets, true)
+        }
+        _widgetSheet.value = WidgetSheet.Design(id)
+    }
+
+    /** Changes one widget's design; a new size pushes the widgets it now covers down. */
+    fun updateCustomWidget(id: String, change: (CustomWidget) -> CustomWidget) {
+        viewModelScope.launch {
+            settingsRepository.updateCustomWidgets { list ->
+                val changed = list.map { if (it.id == id) CustomWidgetLogic.clamp(change(it)) else it }
+                val w = changed.firstOrNull { it.id == id } ?: return@updateCustomWidgets list
+                CustomWidgetLogic.place(changed, id, w.col, w.row, w.width, w.height)
+            }
+        }
+    }
+
+    /** Moves or resizes a widget on the grid, from a drag on the home screen. */
+    fun placeCustomWidget(id: String, col: Int, row: Int, width: Int, height: Int) {
+        viewModelScope.launch {
+            settingsRepository.updateCustomWidgets { CustomWidgetLogic.place(it, id, col, row, width, height) }
+        }
+    }
+
+    /** Adds a copy of a widget in the next free spot and opens the copy. */
+    fun duplicateCustomWidget(id: String) {
+        val copyId = "w" + System.currentTimeMillis().toString(36) + (0..999).random()
+        viewModelScope.launch {
+            settingsRepository.updateCustomWidgets { list ->
+                list.firstOrNull { it.id == id }?.let { CustomWidgetLogic.add(list, it.copy(id = copyId)) } ?: list
+            }
+        }
+        _widgetSheet.value = WidgetSheet.Design(copyId)
+    }
+
+    fun deleteCustomWidget(id: String) {
+        viewModelScope.launch { settingsRepository.updateCustomWidgets { list -> list.filter { it.id != id } } }
+        if (_widgetSheet.value == WidgetSheet.Design(id)) _widgetSheet.value = null
+    }
+
+    /** A tap on a widget opens what it shows: alarms, the forecast, battery use or the calendar. A note opens its design. */
+    fun openCustomWidget(widget: CustomWidget) {
+        val app = getApplication<Application>()
+        fun start(intent: Intent) = runCatching { app.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+        when (widget.kind) {
+            WidgetKind.Clock -> start(Intent(AlarmClock.ACTION_SHOW_ALARMS))
+            WidgetKind.Weather -> openWeather()
+            WidgetKind.Battery -> start(Intent(Intent.ACTION_POWER_USAGE_SUMMARY))
+            WidgetKind.Calendar -> calendarRepository.openToday()
+            WidgetKind.Note -> _widgetSheet.value = WidgetSheet.Design(widget.id)
+        }
     }
 
     fun setNotificationBlocked(packageName: String, blocked: Boolean) {

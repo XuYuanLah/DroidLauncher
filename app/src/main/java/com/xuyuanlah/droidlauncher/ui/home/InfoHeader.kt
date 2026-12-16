@@ -78,6 +78,8 @@ fun InfoHeader(
     onNotificationDismiss: (NotificationInfo) -> Unit,
     musicControls: MusicControls = MusicControls(),
     modifier: Modifier = Modifier,
+    /** The custom widgets grid, drawn where Custom widgets sits in the order. */
+    widgetBoard: (@Composable () -> Unit)? = null,
 ) {
     val look = LocalLook.current
     val style = look.style
@@ -166,6 +168,8 @@ fun InfoHeader(
                 HomeElement.Music -> Presence(info.music?.takeIf { HomeElement.Music in visible }) { track ->
                     MusicCard(track, info.lyrics, musicControls, Modifier.padding(top = 4.dp))
                 }
+
+                HomeElement.Widgets -> if (HomeElement.Widgets in visible) widgetBoard?.invoke()
 
                 else -> Unit
             }

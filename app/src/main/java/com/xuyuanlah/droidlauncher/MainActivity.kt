@@ -44,6 +44,11 @@ import com.xuyuanlah.droidlauncher.ui.home.NudgeScreen
 import com.xuyuanlah.droidlauncher.ui.home.ListMode
 import com.xuyuanlah.droidlauncher.ui.home.MusicControls
 import com.xuyuanlah.droidlauncher.ui.settings.SettingsScreen
+import com.xuyuanlah.droidlauncher.ui.settings.WidgetSheets
+import com.xuyuanlah.droidlauncher.ui.settings.rememberWidgetData
+import com.xuyuanlah.droidlauncher.ui.home.WidgetBoard
+import com.xuyuanlah.droidlauncher.ui.home.WidgetBoardActions
+import com.xuyuanlah.droidlauncher.ui.home.WidgetSheet
 import com.xuyuanlah.droidlauncher.ui.theme.DroidLauncherTheme
 import com.xuyuanlah.droidlauncher.ui.theme.rememberLook
 
@@ -168,6 +173,19 @@ class MainActivity : ComponentActivity() {
 
                 val nudge by viewModel.nudge.collectAsStateWithLifecycle()
                 val widgetId = settings.widgetId
+                // Custom widgets: arranging happens on the home screen, so starting it closes settings.
+                val arranging by viewModel.arrangingWidgets.collectAsStateWithLifecycle()
+                LaunchedEffect(arranging) { if (arranging) showSettings = false }
+                val widgetData = rememberWidgetData(viewModel, settings)
+                val boardActions = remember {
+                    WidgetBoardActions(
+                        open = viewModel::openCustomWidget,
+                        design = { viewModel.showWidgetSheet(WidgetSheet.Design(it.id)) },
+                        setArranging = viewModel::setArrangingWidgets,
+                        place = viewModel::placeCustomWidget,
+                        add = { viewModel.showWidgetSheet(WidgetSheet.Add) },
+                    )
+                }
                 Box {
                     if (showSettings) {
                         SettingsScreen(
@@ -206,8 +224,13 @@ class MainActivity : ComponentActivity() {
                             widgetSlot = widgetId?.let { id ->
                                 @Composable { HomeWidget(id, settings.widgetHeight, viewModel.widgets) }
                             },
+                            widgetBoard = {
+                                WidgetBoard(settings.customWidgets, widgetData, arranging, boardActions)
+                            },
+                            arrangingWidgets = arranging,
                         )
                     }
+                    WidgetSheets(viewModel)
                     nudge?.let { n ->
                         NudgeScreen(
                             nudge = n,

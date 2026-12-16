@@ -40,6 +40,18 @@ class CalendarRepository(private val context: Context) {
             .distinctUntilChanged()
             .flowOn(Dispatchers.IO)
 
+    /** The rest of today's events for the agenda widget, refreshed like [nextEvent]. */
+    fun agenda(refresh: Flow<Unit>, limit: Int = AGENDA_LIMIT): Flow<List<EventInfo>> =
+        merge(changes(), minuteTicks(), refresh)
+            .conflate()
+            .map {
+                val (now, endOfDay) = today()
+                CustomWidgetLogic.agenda(instances(now, endOfDay), now, endOfDay, limit)
+                    .map { EventInfo(it.id, it.title, it.begin, it.end, it.allDay) }
+            }
+            .distinctUntilChanged()
+            .flowOn(Dispatchers.IO)
+
     private fun changes(): Flow<Unit> = callbackFlow {
         val observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
             override fun onChange(selfChange: Boolean) {
@@ -60,11 +72,19 @@ class CalendarRepository(private val context: Context) {
         }
     }
 
-    private fun load(): EventInfo? {
-        if (!hasPermission()) return null
-        val now = System.currentTimeMillis()
+    private fun today(): Pair<Long, Long> {
         val zone = ZoneId.systemDefault()
-        val endOfDay = LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return System.currentTimeMillis() to LocalDate.now(zone).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+    }
+
+    private fun load(): EventInfo? {
+        val (now, endOfDay) = today()
+        return InfoLogic.nextEvent(instances(now, endOfDay), now, endOfDay)?.let { EventInfo(it.id, it.title, it.begin, it.end) }
+    }
+
+    /** Today's instances from [now] to [endOfDay], in start order; empty without the permission. */
+    private fun instances(now: Long, endOfDay: Long): List<InfoLogic.EventInstance> {
+        if (!hasPermission()) return emptyList()
         val uri = CalendarContract.Instances.CONTENT_URI.buildUpon()
             .also {
                 ContentUris.appendId(it, now)
@@ -79,7 +99,7 @@ class CalendarRepository(private val context: Context) {
             CalendarContract.Instances.ALL_DAY,
             CalendarContract.Instances.SELF_ATTENDEE_STATUS,
         )
-        val instances = try {
+        return try {
             context.contentResolver.query(
                 uri,
                 projection,
@@ -105,7 +125,6 @@ class CalendarRepository(private val context: Context) {
         } catch (_: SecurityException) {
             emptyList()
         }
-        return InfoLogic.nextEvent(instances, now, endOfDay)?.let { EventInfo(it.id, it.title, it.begin, it.end) }
     }
 
     /** Opens [event] in the user's calendar app. */
@@ -115,5 +134,17 @@ class CalendarRepository(private val context: Context) {
             .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, event.end)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         runCatching { context.startActivity(intent) }
+    }
+
+    /** Opens the calendar app on today. */
+    fun openToday() {
+        val uri = CalendarContract.CONTENT_URI.buildUpon().appendPath("time").also {
+            ContentUris.appendId(it, System.currentTimeMillis())
+        }.build()
+        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    private companion object {
+        const val AGENDA_LIMIT = 6
     }
 }

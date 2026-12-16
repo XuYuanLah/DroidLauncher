@@ -64,7 +64,8 @@ enum class SettingsPage(val title: String, val glyph: String) {
     Clock("Clock and date", "◷"),
     Weather("Weather", "☁"),
     Music("Music player", "♪"),
-    Widget("Widget", "▢"),
+    CustomWidgets("Custom widgets", "◰"),
+    Widget("App widget", "▢"),
     Notifications("Notification preview", "◔"),
     Fonts("Fonts", "Aa"),
     Colors("Colors and theme", "◐"),
@@ -81,7 +82,7 @@ enum class SettingsPage(val title: String, val glyph: String) {
 /** The main settings list, in groups. Every [SettingsPage] appears in exactly one group. */
 private val SETTINGS_GROUPS = listOf(
     "Personalize" to listOf(SettingsPage.Themes, SettingsPage.Fonts, SettingsPage.Colors, SettingsPage.Background, SettingsPage.Icons),
-    "Home screen" to listOf(SettingsPage.Home, SettingsPage.Clock, SettingsPage.Weather, SettingsPage.Music, SettingsPage.Widget, SettingsPage.Notifications),
+    "Home screen" to listOf(SettingsPage.Home, SettingsPage.Clock, SettingsPage.Weather, SettingsPage.Music, SettingsPage.CustomWidgets, SettingsPage.Widget, SettingsPage.Notifications),
     "Apps" to listOf(SettingsPage.Apps, SettingsPage.Folders, SettingsPage.ScreenTime, SettingsPage.Rail),
     "More" to listOf(SettingsPage.Gestures, SettingsPage.Backup),
 )
@@ -182,6 +183,11 @@ private fun PageContent(
                     ).joinToString(", ")
                 },
                 SettingsPage.Widget to (settings.widgetId?.let { id -> vm.widgets.info(id)?.loadLabel(LocalContext.current.packageManager) } ?: "None"),
+                SettingsPage.CustomWidgets to when (val n = settings.customWidgets.size) {
+                    0 -> "Design clock, weather, battery and calendar widgets"
+                    1 -> "1 widget"
+                    else -> "$n widgets"
+                },
                 SettingsPage.ScreenTime to if (settings.nudges) "On, ${settings.distracting.size} distracting apps" else "Off",
                 SettingsPage.Notifications to if (settings.notificationContent) "Sender and message" else "App name only",
                 SettingsPage.Fonts to listOf(style.clockText.font, style.infoText.font, style.labelText.font, style.lyricsText.font)
@@ -224,6 +230,7 @@ private fun PageContent(
         SettingsPage.Folders -> FoldersPage(vm, settings)
         SettingsPage.ScreenTime -> ScreenTimePage(vm, settings)
         SettingsPage.Widget -> WidgetPage(vm, settings, onPickWidget)
+        SettingsPage.CustomWidgets -> CustomWidgetsPage(vm, settings)
         SettingsPage.Rail -> RailPage(vm, settings)
         SettingsPage.Icons -> IconsPage(vm, settings)
         SettingsPage.Gestures -> GesturesPage(vm, settings)

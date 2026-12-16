@@ -55,7 +55,7 @@ import java.time.format.DateTimeFormatter
 
 /** Asks for a runtime permission and re-reads grants when the dialog closes. */
 @Composable
-private fun rememberPermissionRequest(vm: HomeViewModel): (String) -> Unit {
+internal fun rememberPermissionRequest(vm: HomeViewModel): (String) -> Unit {
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { vm.refresh() }
     return { permission -> launcher.launch(permission) }
 }

@@ -18,7 +18,7 @@ data class InfoLines(
 data class WeatherInfo(val temperature: String, val condition: String, val symbol: String = "")
 
 /** Next calendar event today. Times are epoch milliseconds. */
-data class EventInfo(val id: Long, val title: String, val begin: Long, val end: Long)
+data class EventInfo(val id: Long, val title: String, val begin: Long, val end: Long, val allDay: Boolean = false)
 
 /** The single notification shown on the home screen. */
 data class NotificationInfo(

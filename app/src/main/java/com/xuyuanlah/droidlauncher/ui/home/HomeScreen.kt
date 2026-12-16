@@ -133,6 +133,10 @@ fun HomeScreen(
     onQuickAction: (QuickAction) -> Unit = {},
     /** The optional widget, drawn under the favorites on the home view only. */
     widgetSlot: (@Composable () -> Unit)? = null,
+    /** The custom widgets grid, placed with the info lines. */
+    widgetBoard: (@Composable () -> Unit)? = null,
+    /** While custom widgets are being arranged, swipes and double tap are off so drags only move widgets. */
+    arrangingWidgets: Boolean = false,
 ) {
     val context = LocalContext.current
     val look = LocalLook.current
@@ -197,7 +201,7 @@ fun HomeScreen(
     }
 
     // Swipes only count on the calm home view; in the lists they scroll.
-    val swipesActive = mode == ListMode.Favorites
+    val swipesActive = mode == ListMode.Favorites && !arrangingWidgets
     val thresholdPx = with(LocalDensity.current) { 72.dp.toPx() }
     val view = LocalView.current
     // A light tick when a swipe that does something fires, so it is felt before the app opens.
@@ -296,6 +300,7 @@ fun HomeScreen(
                             onNotificationClick = onOpenNotification,
                             onNotificationDismiss = onDismissNotification,
                             musicControls = musicControls,
+                            widgetBoard = widgetBoard,
                         )
                         Spacer(Modifier.height(32.dp))
                     } else {

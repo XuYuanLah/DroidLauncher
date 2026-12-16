@@ -76,7 +76,7 @@ object BuiltInThemes {
                 clockText = text(GROTESK, 92, 300), infoText = text(GROTESK, 15, 400),
                 labelText = text(GROTESK, 17, 400), lyricsText = text(GROTESK, 16, 600),
                 themeMode = ThemeMode.Dark, textColor = 0xFFEAF6FFL, accentColor = 0xFF7FD3E8L,
-                background = BackgroundKind.Gradient, backgroundColor = 0xFF0A1A33L, backgroundColor2 = 0xFF1D5C73L,
+                background = BackgroundKind.Gradient, backgroundColor = 0xFF0A1A33L, backgroundColor2 = 0xFF164B5EL,
                 iconStyle = IconStyle.System, iconShape = IconShape.Circle,
             ),
         ),
@@ -85,7 +85,7 @@ object BuiltInThemes {
             Style(
                 clockText = text(BEBAS, 128, 400), infoText = text(GROTESK, 15, 500),
                 labelText = text(GROTESK, 17, 500), lyricsText = text(GROTESK, 16, 700),
-                themeMode = ThemeMode.Light, textColor = 0xFF111111L, accentColor = 0xFFE4572EL,
+                themeMode = ThemeMode.Light, textColor = 0xFF111111L, accentColor = 0xFFC8401CL,
                 background = BackgroundKind.Solid, backgroundColor = 0xFFEDE6D8L,
                 clockStyle = ClockStyle.Stacked, iconStyle = IconStyle.None,
             ),

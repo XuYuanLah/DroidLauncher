@@ -333,6 +333,38 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         _mode.value = mode
     }
 
+    private val _settingsOpen = MutableStateFlow(false)
+
+    /**
+     * True while settings cover the home screen. Kept here, not saved with the activity, so a
+     * fresh start of the launcher always opens on the home screen.
+     */
+    val settingsOpen: StateFlow<Boolean> = _settingsOpen.asStateFlow()
+
+    /** Opens or closes settings; closing them lands on the favorites. */
+    fun setSettingsOpen(open: Boolean) {
+        _settingsOpen.value = open
+        if (!open) setMode(ListMode.Favorites)
+    }
+
+    /**
+     * The launcher's starting view is the favorites. Used when the launcher was left (another app,
+     * recents, screen off): the A-Z list and search are closed, settings stay as they were so a
+     * trip to a system permission screen comes back to them.
+     */
+    fun backToFavorites() {
+        setMode(ListMode.Favorites)
+    }
+
+    /** Pressing Home: everything on top closes and the favorites show. */
+    fun goHome() {
+        _settingsOpen.value = false
+        _widgetSheet.value = null
+        _arrangingWidgets.value = false
+        dismissNudge()
+        setMode(ListMode.Favorites)
+    }
+
     fun setQuery(text: String) {
         _query.value = text
     }

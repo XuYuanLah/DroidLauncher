@@ -204,7 +204,8 @@ fun AzRail(
                             if (!lettersShown) hideFromAccessibility()
                             role = Role.Button
                             symbolDescription(symbol)?.let { contentDescription = it }
-                            selected = isSelected
+                            // "this." because the rail's own parameter is also called selected.
+                            this.selected = isSelected
                             onClick {
                                 if (symbol == SETTINGS_SYMBOL) currentOnSettings() else currentOnSymbol(symbol)
                                 true

@@ -198,6 +198,16 @@ fun ColorsPage(vm: HomeViewModel, settings: HomeSettings) {
     ContrastNote(style)
 }
 
+/** Glass or flat look for the wallpaper dim, shown under each Dim slider. */
+@Composable
+fun GlossyDimRow(vm: HomeViewModel, style: Style) {
+    SwitchRow(
+        "Glossy dim",
+        style.glossyDim,
+        subtitle = "A soft sheen at the top, deeper at the bottom. Text stays as easy to read as with a flat dim.",
+    ) { v -> vm.updateStyle { it.copy(glossyDim = v) } }
+}
+
 @Composable
 fun BackgroundPage(vm: HomeViewModel, settings: HomeSettings) {
     val style = settings.style
@@ -222,10 +232,13 @@ fun BackgroundPage(vm: HomeViewModel, settings: HomeSettings) {
             if (failed) Hint("That image could not be read.")
             SliderRow("Blur", style.imageBlur, 0..25, suffix = " dp") { v -> vm.updateStyle { it.copy(imageBlur = v) } }
             SliderRow("Dim", style.dim, 0..90, step = 5, suffix = "%") { v -> vm.updateStyle { it.copy(dim = v) } }
+            GlossyDimRow(vm, style)
             Hint("The image is cropped to fill the screen from its center.")
         }
-        BackgroundKind.Wallpaper ->
+        BackgroundKind.Wallpaper -> {
             SliderRow("Dim", style.dim, 0..90, step = 5, suffix = "%") { v -> vm.updateStyle { it.copy(dim = v) } }
+            GlossyDimRow(vm, style)
+        }
         BackgroundKind.Solid -> {
             ColorRow("Color", style.backgroundColor, allowAuto = false) { c ->
                 c?.let { vm.updateStyle { s -> s.copy(backgroundColor = it) } }

@@ -18,11 +18,12 @@ class ThemeLogicTest {
     @Test
     fun apply_takesLookKeepsLayout() {
         val mine = Style(align = Align.Center, gestures = Style.DEFAULT_GESTURES + (Gesture.SwipeLeft to "search"))
-        val theme = Style(themeMode = ThemeMode.Light, background = BackgroundKind.Gradient, hideStatusBar = true, align = Align.End)
+        val theme = Style(themeMode = ThemeMode.Light, background = BackgroundKind.Gradient, hideStatusBar = true, align = Align.End, glossyDim = false)
         val result = ThemeLogic.apply(mine, theme)
         assertEquals(ThemeMode.Light, result.themeMode)
         assertEquals(BackgroundKind.Gradient, result.background)
         assertTrue(result.hideStatusBar)
+        assertEquals(false, result.glossyDim)
         assertEquals(Align.Center, result.align)
         assertEquals("search", result.gestures[Gesture.SwipeLeft])
     }

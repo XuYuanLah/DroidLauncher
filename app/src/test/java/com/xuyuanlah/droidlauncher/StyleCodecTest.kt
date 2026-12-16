@@ -26,6 +26,7 @@ class StyleCodecTest {
             order = listOf(HomeElement.NextEvent, HomeElement.Widgets, HomeElement.Clock, HomeElement.Music, HomeElement.Notification, HomeElement.Date),
             iconPack = "org.example.pack",
             favoriteSlots = 5,
+            glossyDim = false,
         )
         assertEquals(style, StyleCodec.decode(StyleCodec.encode(style)))
         assertEquals(Style(), StyleCodec.decode(StyleCodec.encode(Style())))

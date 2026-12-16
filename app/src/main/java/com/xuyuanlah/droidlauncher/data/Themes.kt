@@ -24,6 +24,7 @@ object ThemeLogic {
         backgroundColor2 = theme.backgroundColor2,
         imageBlur = theme.imageBlur,
         dim = theme.dim,
+        glossyDim = theme.glossyDim,
         clockSeconds = theme.clockSeconds,
         clockStyle = theme.clockStyle,
         dateFormat = theme.dateFormat,

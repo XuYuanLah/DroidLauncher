@@ -68,7 +68,8 @@ First skeleton:
   - Fonts: 3 system and 9 bundled fonts (SIL OFL, licenses in `assets/font_licenses.txt`), plus
     your own .ttf or .otf files; separate font, size and weight for clock, info lines and labels.
   - Colors and theme: light, dark or follow system; text and accent colors; accent from wallpaper.
-  - Background: system wallpaper, a picked image (blur, dim), a solid color or a gradient.
+  - Background: system wallpaper, a picked image (blur, dim), a solid color or a gradient. The dim
+    is glossy by default (a sheen across the top, deeper at the bottom) or flat.
   - Favorites and app list: 1 to 9 slots, labels and icons on or off, A-Z or most-used order, hidden apps.
   - A-Z rail: left or right, letter size, wave effect, a soft haptic tick and an optional quiet
     click per letter, always visible or only while touched.

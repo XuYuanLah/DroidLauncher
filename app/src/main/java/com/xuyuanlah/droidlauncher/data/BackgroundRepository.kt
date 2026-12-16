@@ -23,6 +23,9 @@ class BackgroundRepository(private val context: Context) {
 
     private fun themeFile(themeId: String) = File(File(context.filesDir, "themes").apply { mkdirs() }, "$themeId.jpg")
 
+    /** Where a saved theme keeps its picture; the file may not exist. Used by theme files. */
+    fun themePicture(themeId: String): File = themeFile(themeId)
+
     /** Keeps a copy of the current picture with a saved theme, so applying the theme brings it back. */
     suspend fun saveForTheme(themeId: String) = withContext(Dispatchers.IO) {
         if (file.isFile) file.copyTo(themeFile(themeId), overwrite = true) else themeFile(themeId).delete()

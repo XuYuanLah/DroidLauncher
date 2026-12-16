@@ -9,6 +9,11 @@ import android.widget.Toast
 import com.xuyuanlah.droidlauncher.data.QuickAction
 import com.xuyuanlah.droidlauncher.data.QuickActionLogic
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.core.content.FileProvider
+import com.xuyuanlah.droidlauncher.data.BuiltInTheme
+import com.xuyuanlah.droidlauncher.data.ThemeArchive
+import com.xuyuanlah.droidlauncher.data.ThemeFiles
 import android.content.Intent
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
@@ -104,6 +109,7 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
     val fontRepository = FontRepository(application)
     val googleFonts = GoogleFontsRepository(application, fontRepository)
     private val backgroundRepository = BackgroundRepository(application)
+    private val themeFiles by lazy { ThemeFiles(application, backgroundRepository, appRepository.icons, fontRepository) }
     private val musicRepository = MusicRepository(application)
     val usageRepository = UsageRepository(application)
     val widgets = WidgetRepository(application)
@@ -430,6 +436,78 @@ class HomeViewModel(application: Application) : AndroidViewModel(application) {
         val active = s.activeTheme ?: return
         if (s.themes.none { it.id == active }) return
         viewModelScope.launch { appRepository.icons.saveForTheme(active) }
+    }
+
+    /**
+     * Applies a built-in theme's look. Per-app icons stay as they are; the ones the previous saved
+     * theme had are written back to it first, as when switching between saved themes.
+     */
+    fun applyBuiltIn(theme: BuiltInTheme) {
+        viewModelScope.launch {
+            val s = settings.value
+            val previous = s.activeTheme
+            if (previous != null && s.themes.any { it.id == previous }) appRepository.icons.saveForTheme(previous)
+            settingsRepository.updateStyle { ThemeLogic.apply(it, theme.style) }
+            settingsRepository.setActiveTheme(theme.activeId)
+        }
+    }
+
+    /** Copies a built-in theme into the saved themes, so it can be edited and shared. Returns the copy. */
+    suspend fun copyBuiltIn(theme: BuiltInTheme): SavedTheme {
+        val themes = settings.value.themes
+        val copy = SavedTheme(
+            ThemeLogic.newId(themes, System.currentTimeMillis()),
+            ThemeLogic.uniqueName(themes, theme.name),
+            ThemeArchive.visualOnly(theme.style),
+        )
+        settingsRepository.updateThemes { ThemeLogic.upsert(it, copy) }
+        return copy
+    }
+
+    /** Before a saved theme leaves the phone: if it is in use, the icons changed since it was applied go with it. */
+    private suspend fun syncActiveIcons(theme: SavedTheme) {
+        if (settings.value.activeTheme == theme.id) appRepository.icons.saveForTheme(theme.id)
+    }
+
+    /** Writes [theme] as a theme file to [uri] (a file the user created through the system picker). */
+    suspend fun exportTheme(theme: SavedTheme, uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        syncActiveIcons(theme)
+        runCatching {
+            getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use { themeFiles.export(theme, it) }
+        }.getOrNull() != null
+    }
+
+    /** A content link to [theme]'s file for the share sheet, or null when it could not be written. */
+    suspend fun themeShareUri(theme: SavedTheme): Uri? = runCatching {
+        syncActiveIcons(theme)
+        val file = themeFiles.shareFile(theme)
+        val app = getApplication<Application>()
+        FileProvider.getUriForFile(app, app.packageName + ".files", file)
+    }.getOrNull()
+
+    /**
+     * Adds the theme in the file at [uri] to the saved themes, with its picture, icons and fonts.
+     * Null when the file is not a theme file. Nothing is applied until the user says so.
+     */
+    suspend fun importTheme(uri: Uri): ThemeFiles.Imported? {
+        val themes = settings.value.themes
+        val id = ThemeLogic.newId(themes, System.currentTimeMillis())
+        val imported = runCatching {
+            getApplication<Application>().contentResolver.openInputStream(uri)?.use { themeFiles.import(it, id) }
+        }.getOrNull() ?: return null
+        val theme = imported.theme.copy(name = ThemeLogic.uniqueName(themes, imported.theme.name))
+        settingsRepository.updateThemes { ThemeLogic.upsert(it, theme) }
+        _importedFonts.value = fontRepository.imported()
+        _fontsVersion.value++
+        return imported.copy(theme = theme)
+    }
+
+    /** The saved picture of an image theme, decoded small for a preview card; null for other themes. */
+    suspend fun themePreviewPicture(theme: SavedTheme): Bitmap? = withContext(Dispatchers.IO) {
+        if (theme.style.background != BackgroundKind.Image) return@withContext null
+        val file = backgroundRepository.themePicture(theme.id)
+        if (!file.isFile) return@withContext null
+        runCatching { BitmapFactory.decodeFile(file.path, BitmapFactory.Options().apply { inSampleSize = 4 }) }.getOrNull()
     }
 
     /** How many per-app icons [theme] keeps; null for a theme saved before themes kept icons. */

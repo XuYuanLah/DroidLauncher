@@ -100,6 +100,36 @@ class FontRepository(private val context: Context) {
         FontIds.fileId(name)
     }
 
+    /** The file (or downloaded family folder) of an imported font [name], as in its id after "file:". */
+    fun file(name: String): File = File(dir, name)
+
+    /**
+     * Takes in a font that came with a theme file: [source] is a font file or a family folder. A font
+     * already here under that name is kept as it is. Returns true when the font is usable afterwards.
+     */
+    fun adopt(source: File): Boolean {
+        val target = File(dir, source.name)
+        if (target.exists()) return true
+        dir.mkdirs()
+        val ok = runCatching {
+            if (source.isDirectory) {
+                target.mkdirs()
+                source.listFiles()?.filter { it.isFile }?.forEach { f ->
+                    val dest = File(target, f.name)
+                    f.copyTo(dest, overwrite = true)
+                    if (runCatching { Typeface.Builder(dest).build() }.getOrNull() == null) dest.delete()
+                }
+                target.listFiles()?.isNotEmpty() == true
+            } else {
+                source.copyTo(target, overwrite = true)
+                Typeface.Builder(target).build() != null
+            }
+        }.getOrDefault(false)
+        if (!ok) target.deleteRecursively()
+        cache.keys.removeAll { it.startsWith(FontIds.fileId(source.name) + "@") }
+        return ok
+    }
+
     fun delete(id: String) {
         File(dir, id.removePrefix(FontIds.FILE_PREFIX)).deleteRecursively()
         cache.keys.removeAll { it.startsWith("$id@") }

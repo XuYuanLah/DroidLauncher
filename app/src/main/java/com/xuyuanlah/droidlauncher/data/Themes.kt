@@ -51,6 +51,19 @@ object ThemeLogic {
     fun upsert(themes: List<SavedTheme>, theme: SavedTheme): List<SavedTheme> =
         if (themes.any { it.id == theme.id }) themes.map { if (it.id == theme.id) theme else it } else themes + theme
 
+    /** [name], or "[name] 2", "[name] 3"... when a saved theme already has that name. */
+    fun uniqueName(themes: List<SavedTheme>, name: String): String {
+        val base = clean(name)
+        val taken = themes.map { it.name.lowercase() }.toSet()
+        if (base.lowercase() !in taken) return base
+        var n = 2
+        while (true) {
+            val candidate = "${base.take(36)} $n"
+            if (candidate.lowercase() !in taken) return candidate
+            n++
+        }
+    }
+
     fun newId(themes: List<SavedTheme>, seed: Long): String {
         var n = seed
         while (themes.any { it.id == "t$n" }) n++

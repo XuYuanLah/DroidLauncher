@@ -167,7 +167,7 @@ private fun PageContent(
                 }
             }
             val summaries = mapOf(
-                SettingsPage.Themes to "Create, edit and apply saved looks (${settings.themes.size} saved)",
+                SettingsPage.Themes to "Gallery, your own looks and theme files to share (${settings.themes.size} saved)",
                 SettingsPage.Home to "Show, hide and order elements (incl. music controls); alignment and position",
                 SettingsPage.Clock to if (settings.use24Hour) "24-hour" else "12-hour",
                 SettingsPage.Weather to (settings.weatherCity?.name ?: "Current location") +

@@ -84,6 +84,9 @@ private const val MAX_RAIL_FONT_SCALE = 1.3f
  */
 private const val RAIL_LETTER_ALPHA = 0.65f
 
+/** Line height of a rail letter, as a multiple of its size. */
+private const val RAIL_LINE_HEIGHT = 1.3f
+
 /** Quiet click per letter; this AudioManager call plays even when system touch sounds are off. */
 private const val RAIL_CLICK_VOLUME = 0.2f
 
@@ -197,6 +200,9 @@ fun AzRail(
                     // U+FE0E keeps the gear a monochrome text glyph instead of a color emoji.
                     text = if (symbol == SETTINGS_SYMBOL) "$symbol︎" else symbol.toString(),
                     fontSize = (style.railLetterSize * railScale).sp,
+                    // Tight lines sized to the letter. Left to the theme's body text, each letter took a
+                    // 24 sp line, and at 200% system text 28 of them ran past the bottom of the screen.
+                    lineHeight = (style.railLetterSize * railScale * RAIL_LINE_HEIGHT).sp,
                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                     color = if (isSelected) look.accent else look.text.copy(alpha = RAIL_LETTER_ALPHA),
                     modifier = Modifier

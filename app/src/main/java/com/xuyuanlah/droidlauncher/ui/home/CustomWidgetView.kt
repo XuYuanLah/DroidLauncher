@@ -32,6 +32,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -389,7 +390,9 @@ private fun CalendarWidget(widget: CustomWidget, data: WidgetData, s: WidgetText
 /** This month as a small grid, today ringed. */
 @Composable
 private fun MonthGrid(today: LocalDate, s: WidgetText, color: Color, height: Dp) {
-    val firstDay = remember { WeekFields.of(Locale.getDefault()).firstDayOfWeek }
+    // Read through the configuration, so a language change redraws the weekday names.
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.ROOT
+    val firstDay = remember(locale) { WeekFields.of(locale).firstDayOfWeek }
     val weeks = remember(today, firstDay) { CustomWidgetLogic.monthWeeks(today, firstDay) }
     val rows = weeks.size + 2
     val cell = sizeFor(height / rows, 0.62f, s.scale)
@@ -405,7 +408,7 @@ private fun MonthGrid(today: LocalDate, s: WidgetText, color: Color, height: Dp)
             (0 until 7).forEach { i ->
                 val day = firstDay.plus(i.toLong())
                 BasicText(
-                    day.getDisplayName(DayNameStyle.NARROW, Locale.getDefault()),
+                    day.getDisplayName(DayNameStyle.NARROW, locale),
                     style = plain.copy(color = s.soft),
                     maxLines = 1,
                     modifier = Modifier.weight(1f),
